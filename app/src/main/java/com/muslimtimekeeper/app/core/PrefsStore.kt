@@ -394,4 +394,12 @@ class PrefsStore(context: Context) {
     fun setPrayerTaskStatus(dateOrDayKey: String, prayerKey: String, status: String) {
         prefs.edit().putString("prayer_task_${dateOrDayKey}_$prayerKey", status).apply()
     }
+
+    fun recordTaskDayPct(dateStr: String, pct: Int) {
+        prefs.edit().putInt("task_pct_$dateStr", pct.coerceIn(0, 100)).apply()
+    }
+
+    fun getTaskDayPct(dateStr: String): Int {
+        return prefs.getInt("task_pct_$dateStr", 0).coerceIn(0, 100)
+    }
 }

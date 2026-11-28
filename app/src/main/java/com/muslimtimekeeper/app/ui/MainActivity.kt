@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Typeface
@@ -1988,8 +1989,8 @@ class MainActivity : AppCompatActivity() {
 
         // 1. Category Selector Bar (5 Categories!)
         val catCard = makeCard(if (ar) "📿 الأذكار والتسبيح" else "📿 Adhkar & Tasbeeh")
-        val catNames = if (ar) listOf("📿 يومية", "☀️ الصباح (28)", "🌇 المساء (28)", "🌙 النوم (12)", "🌅 الاستيقاظ (5)", "🏰 حصن المسلم (16)")
-        else listOf("📿 Daily", "☀️ Morning (28)", "🌇 Evening (28)", "🌙 Sleep (12)", "🌅 Waking (5)", "🏰 Hisn Muslim (16)")
+        val catNames = if (ar) listOf("📿 يومية", "☀️ الصباح (28)", "🌇 المساء (28)", "🌙 النوم (12)", "🌅 الاستيقاظ (5)", "🏰 حصن المسلم (16)", "🕌 بعد الصلاة (14)")
+        else listOf("📿 Daily", "☀️ Morning (28)", "🌇 Evening (28)", "🌙 Sleep (12)", "🌅 Waking (5)", "🏰 Hisn Muslim (16)", "🕌 Post-Prayer (14)")
 
         fun makeCatBtn(idx: Int): Button {
             val sel = (adhkarCategory == idx)
@@ -2010,8 +2011,11 @@ class MainActivity : AppCompatActivity() {
         row1.addView(makeCatBtn(0)); row1.addView(makeCatBtn(1)); row1.addView(makeCatBtn(2))
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(4)) }
         row2.addView(makeCatBtn(3)); row2.addView(makeCatBtn(4)); row2.addView(makeCatBtn(5))
+        val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
+        row3.addView(makeCatBtn(6))
         catCard.addView(row1)
         catCard.addView(row2)
+        catCard.addView(row3)
 
         val list = when (adhkarCategory) {
             1 -> AdhkarData.morningAdhkar
@@ -2019,6 +2023,7 @@ class MainActivity : AppCompatActivity() {
             3 -> AdhkarData.sleepAdhkar
             4 -> AdhkarData.wakingAdhkar
             5 -> AdhkarData.hisnSimpleAdhkar
+            6 -> AdhkarData.postPrayerAdhkarTasbeeh
             else -> AdhkarData.tasbeehLibrary
         }
         val selIdx = if (adhkarCategory == 0) store.selectedTasbeehIndex.coerceIn(0, list.lastIndex) else adhkarCatIdx.coerceIn(0, list.lastIndex)
@@ -2362,6 +2367,83 @@ class MainActivity : AppCompatActivity() {
         ) { openScheduleTaskDialog(null) })
         col.addView(hdrCard)
 
+        // 1A. Live Task Progress Bar (0%..100%) + 7-Day Completion Vertical Column Chart!
+        val dayItemsForPct = store.getScheduleItems().filter { it.days.isEmpty() || selectedScheduleDay in it.days }
+        val pctScopeKey = if (selectedScheduleDay == todayDow) today else "${today}_dow_$selectedScheduleDay"
+        val prayerKeys5 = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+        val donePrayersCount = prayerKeys5.count { store.getPrayerTaskStatus(pctScopeKey, it) == "done" }
+        val doneCustomCount = dayItemsForPct.count { it.statusDate == today && it.statusState == "done" }
+        val totalDayTasks = 5 + dayItemsForPct.size
+        val doneDayTasks = donePrayersCount + doneCustomCount
+        val dayPct = if (totalDayTasks > 0) (doneDayTasks * 100) / totalDayTasks else 0
+        if (selectedScheduleDay == todayDow) {
+            store.recordTaskDayPct(today, dayPct)
+        }
+
+        val progCard = makeCard(if (ar) "📊 نسبة إنجاز مهام اليوم ($dayPct%)" else "📊 Today's Task Progress ($dayPct%)")
+        progCard.addView(TextView(this).apply {
+            text = if (ar) "أنجزت $doneDayTasks من $totalDayTasks مهمة ($dayPct%)" else "Completed $doneDayTasks of $totalDayTasks tasks ($dayPct%)"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
+        })
+        progCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = dayPct
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14)).apply { topMargin = dp(6); bottomMargin = dp(10) }
+        })
+
+        // 7-Day Vertical Column Bar Chart (Yesterday vs Today vs Last 7 Days!)
+        progCard.addView(TextView(this).apply {
+            text = if (ar) "📈 مقارنة الإنجاز خلال آخر 7 أيام (أمس واليوم):" else "📈 7-Day Completion History (Columns):"
+            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, 0, 0, dp(6))
+        })
+        val chartRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(104))
+        }
+        val sdfKey = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val calIter = Calendar.getInstance()
+        for (offset in 6 downTo 0) {
+            calIter.timeInMillis = System.currentTimeMillis() - offset * 86_400_000L
+            val dKey = sdfKey.format(calIter.time)
+            val pctVal = if (offset == 0) store.getTaskDayPct(today) else store.getTaskDayPct(dKey)
+            val barH = dp(8 + (pctVal * 56) / 100)
+            val barCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+            }
+            barCol.addView(TextView(this).apply {
+                text = "$pctVal%"; textSize = 9.5f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (pctVal == 100) Color.parseColor("#10B981") else textMuted()); gravity = Gravity.CENTER
+            })
+            barCol.addView(View(this).apply {
+                val c1 = when {
+                    pctVal >= 100 -> "#059669"
+                    pctVal >= 50 -> "#0284C7"
+                    pctVal > 0 -> "#D97706"
+                    else -> "#334155"
+                }
+                val c2 = when {
+                    pctVal >= 100 -> "#10B981"
+                    pctVal >= 50 -> "#38BDF8"
+                    pctVal > 0 -> "#F59E0B"
+                    else -> "#475569"
+                }
+                background = gradientBg(c1, c2, 8)
+                layoutParams = LinearLayout.LayoutParams(dp(20), barH).apply { topMargin = dp(2); bottomMargin = dp(3) }
+            })
+            val lblTxt = when (offset) {
+                0 -> if (ar) "اليوم" else "Today"
+                1 -> if (ar) "أمس" else "Yest"
+                else -> dayLabel(calIter.get(Calendar.DAY_OF_WEEK), ar).take(3)
+            }
+            barCol.addView(TextView(this).apply {
+                text = lblTxt; textSize = 9.5f; setTypeface(null, if (offset == 0) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (offset == 0) accentCol() else textMuted()); gravity = Gravity.CENTER
+            })
+            chartRow.addView(barCol)
+        }
+        progCard.addView(chartRow)
+        col.addView(progCard)
+
         // 1B. Fixed 5 Daily Prayers Card for EVERY day in the schedule (with customizable duration: 15/20/30/45 min)
         val fixedPrayersCard = makeCard(if (ar) "🕌 الصلوات الخمس الثابتة في الجدول" else "🕌 Fixed 5 Daily Prayers")
         val pDurRow = LinearLayout(this).apply {
@@ -2416,6 +2498,7 @@ class MainActivity : AppCompatActivity() {
                     pMissed -> "❌ " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
                     else -> "🕌 " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
                 }
+                if (pDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
                 textSize = 14f; setTypeface(null, Typeface.BOLD)
                 setTextColor(when {
                     pDone -> Color.parseColor("#10B981")
@@ -2435,9 +2518,12 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(if (pDone) Color.WHITE else Color.parseColor("#10B981"))
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(5) }
                 setOnClickListener {
-                    val next = if (pDone) "" else "done"
-                    store.setPrayerTaskStatus(statusScopeKey, pKey, next)
-                    vibrateDhikr(next == "done")
+                    if (pDone) {
+                        Toast.makeText(this@MainActivity, if (ar) "تم إنجاز هذه الصلاة وإقفالها ✓" else "Already completed & locked ✓", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    store.setPrayerTaskStatus(statusScopeKey, pKey, "done")
+                    vibrateDhikr(true)
                     renderTab(3)
                 }
             }
@@ -2447,6 +2533,10 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(if (pMissed) Color.WHITE else Color.parseColor("#EF4444"))
                 layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
                 setOnClickListener {
+                    if (pDone) {
+                        Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام الصلاة ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
                     val next = if (pMissed) "" else "missed"
                     store.setPrayerTaskStatus(statusScopeKey, pKey, next)
                     vibrateDhikr(false)
@@ -2496,6 +2586,7 @@ class MainActivity : AppCompatActivity() {
                         isMissed -> "❌ ${item.title}"
                         else -> item.title
                     }
+                    if (isDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
                     textSize = 15.5f; setTypeface(null, Typeface.BOLD)
                     setTextColor(when {
                         isDone -> Color.parseColor("#10B981")
@@ -2515,16 +2606,15 @@ class MainActivity : AppCompatActivity() {
                     setTextColor(if (isDone) Color.WHITE else Color.parseColor("#10B981"))
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) }
                     setOnClickListener {
-                        val nextState = if (isDone) "" else "done"
+                        if (isDone) {
+                            Toast.makeText(this@MainActivity, if (ar) "تم إنجاز هذه المهمة وإقفالها ✓" else "Already completed & locked ✓", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
                         val updated = store.getScheduleItems().map {
-                            if (it.id == item.id) it.copy(
-                                doneDate = if (nextState == "done") today else "",
-                                statusDate = if (nextState.isEmpty()) "" else today,
-                                statusState = nextState
-                            ) else it
+                            if (it.id == item.id) it.copy(doneDate = today, statusDate = today, statusState = "done") else it
                         }
                         store.saveScheduleItems(updated)
-                        vibrateDhikr(nextState == "done")
+                        vibrateDhikr(true)
                         renderTab(3)
                     }
                 }
@@ -2534,6 +2624,10 @@ class MainActivity : AppCompatActivity() {
                     setTextColor(if (isMissed) Color.WHITE else Color.parseColor("#EF4444"))
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
                     setOnClickListener {
+                        if (isDone) {
+                            Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام المهمة ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
                         val nextState = if (isMissed) "" else "missed"
                         val updated = store.getScheduleItems().map {
                             if (it.id == item.id) it.copy(

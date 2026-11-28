@@ -163,4 +163,17 @@ object AdhkarData {
         TasbeehItem("بعد سماع الأذان", "After Hearing Adhan", "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ", "O Allah, Lord of this perfect call, grant Muhammad Al-Wasilah.", "حلت له شفاعة النبي ﷺ يوم القيامة (البخاري).", "Earns the Prophet's intercession.", 1),
         TasbeehItem("دعاء الوالدين", "Dua for Parents", "رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا", "My Lord, have mercy upon my parents as they raised me.", "من أعظم أبواب البر والتوفيق في الدنيا والآخرة.", "Greatest act of kindness to parents.", 1)
     )
+
+    // 8. Post-Prayer Adhkar for Standalone Adhkar Tab (14 authentic items)
+    val postPrayerAdhkarTasbeeh: List<TasbeehItem> = postPrayerAdhkar.mapIndexed { idx, d ->
+        TasbeehItem(
+            titleAr = "${idx + 1}. " + d.arText.take(32) + if (d.arText.length > 32) "..." else "",
+            titleEn = "${idx + 1}. " + d.enText.take(32),
+            textAr = d.arText,
+            textEn = d.enText,
+            fadlAr = "من الأذكار الثابتة بعد السلام من الصلاة المفروضة.",
+            fadlEn = "Authentic Sunnah Dhikr recited immediately after obligatory prayers.",
+            target = d.targetCount
+        )
+    }
 }

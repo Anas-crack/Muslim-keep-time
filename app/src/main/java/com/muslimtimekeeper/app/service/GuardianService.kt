@@ -3,6 +3,8 @@ package com.muslimtimekeeper.app.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlarmManager
+import android.media.AudioAttributes
 import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
@@ -60,13 +62,93 @@ class GuardianService : Service() {
         }
     }
 
-    private fun playAdhanOnly(prayerName: String) {
-        if (!store.adhanAudioEnabled) return
+    private var lastIqamaPlayedKey: String = ""
+    private var iqamaAudioStartedAt: Long = 0L
+
+    private fun playRawWithAlarmChannel(rawResId: Int) {
         try {
             stopAdhanAudio()
-            adhanPlayer = MediaPlayer.create(this, R.raw.adhan)
-            adhanPlayer?.setOnCompletionListener { stopAdhanAudio() }
-            adhanPlayer?.start()
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mtk:AdhanWakeLock")
+            wl.acquire(180_000L)
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            val afd = resources.openRawResourceFd(rawResId)
+            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            mp.prepare()
+            mp.setOnCompletionListener {
+                stopAdhanAudio()
+                try { if (wl.isHeld) wl.release() } catch (_: Exception) { }
+            }
+            mp.start()
+            adhanPlayer = mp
+        } catch (_: Exception) { }
+    }
+
+    private fun playAdhanOnly(prayerName: String) {
+        if (!store.adhanAudioEnabled) return
+        playRawWithAlarmChannel(R.raw.adhan)
+    }
+
+    private fun playIqamaOnly(prayerName: String) {
+        if (!store.iqamaAudioEnabled) return
+        iqamaAudioStartedAt = System.currentTimeMillis()
+        playRawWithAlarmChannel(R.raw.iqama)
+    }
+
+    private fun scheduleNextPrayerAlarms() {
+        try {
+            val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val now = System.currentTimeMillis()
+            val todayMap = PrayerCalculator.calculateToday(store.latitude, store.longitude, store.timezoneOffset)
+            val iqDelayMs = store.iqamaDelayMinutes.coerceIn(5, 45) * 60_000L
+
+            var nextAdhanName = ""
+            var nextAdhanMs = Long.MAX_VALUE
+            var nextIqamaName = ""
+            var nextIqamaMs = Long.MAX_VALUE
+
+            for ((k, cal) in todayMap) {
+                val aMs = cal.timeInMillis
+                val iMs = aMs + iqDelayMs
+                if (aMs > now + 2000L && aMs < nextAdhanMs) { nextAdhanMs = aMs; nextAdhanName = k }
+                if (iMs > now + 2000L && iMs < nextIqamaMs) { nextIqamaMs = iMs; nextIqamaName = k }
+            }
+            if (nextAdhanMs == Long.MAX_VALUE) {
+                val tom = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 1) }
+                val tf = PrayerCalculator.calculateForDate(tom, store.latitude, store.longitude, store.timezoneOffset)["Fajr"]!!.timeInMillis
+                nextAdhanMs = tf; nextAdhanName = "Fajr"
+            }
+            if (nextIqamaMs == Long.MAX_VALUE) {
+                val tom = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 1) }
+                val tf = PrayerCalculator.calculateForDate(tom, store.latitude, store.longitude, store.timezoneOffset)["Fajr"]!!.timeInMillis
+                nextIqamaMs = tf + iqDelayMs; nextIqamaName = "Fajr"
+            }
+
+            fun setExactWake(reqCode: Int, act: String, pName: String, triggerMs: Long) {
+                val pi = PendingIntent.getBroadcast(
+                    this, reqCode,
+                    Intent(this, PrayerAlarmReceiver::class.java).apply { action = act; putExtra("PRAYER_NAME", pName) },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                    } else {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                    }
+                } catch (_: Exception) {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                }
+            }
+            setExactWake(701, "ACTION_TRIGGER_ADHAN", nextAdhanName, nextAdhanMs)
+            setExactWake(702, "ACTION_TRIGGER_IQAMA", nextIqamaName, nextIqamaMs)
         } catch (_: Exception) { }
     }
 
@@ -123,6 +205,7 @@ class GuardianService : Service() {
             }
         } catch (_: Exception) { }
         startForeground(101, buildNotification())
+        scheduleNextPrayerAlarms()
         handler.post(tickRunnable)
     }
 
@@ -148,6 +231,38 @@ class GuardianService : Service() {
             "ACTION_STOP_ADHAN" -> {
                 stopAdhanAudio()
                 overlay.stopAdhan()
+            }
+            "ACTION_TRIGGER_ADHAN" -> {
+                val pName = intent.getStringExtra("PRAYER_NAME") ?: "Prayer"
+                val adhanKey = "${store.todayStr()}_adhan_$pName"
+                if (lastAdhanPlayedKey != adhanKey) {
+                    lastAdhanPlayedKey = adhanKey
+                    playAdhanOnly(pName)
+                    val pAr = PrayerCalculator.localizedName(pName, store.isArabic)
+                    sendPreAlert(
+                        "adhan_$pName",
+                        if (store.isArabic) "🕌 حان الآن موعد أذان $pAr (الإقامة بعد ${store.iqamaDelayMinutes} دقيقة)"
+                        else "🕌 Adhan time for $pAr (Iqama in ${store.iqamaDelayMinutes}m)",
+                        vibrate = false
+                    )
+                }
+                scheduleNextPrayerAlarms()
+            }
+            "ACTION_TRIGGER_IQAMA" -> {
+                val pName = intent.getStringExtra("PRAYER_NAME") ?: "Prayer"
+                val iqKey = "${store.todayStr()}_iqama_$pName"
+                if (lastIqamaPlayedKey != iqKey) {
+                    lastIqamaPlayedKey = iqKey
+                    iqamaAudioStartedAt = System.currentTimeMillis()
+                    if (store.prayerLockEnabled && System.currentTimeMillis() >= prayerUnlockedUntil) {
+                        val endMs = System.currentTimeMillis() + store.prayerDurationMinutes * 60_000L
+                        val msg = if (store.isArabic) "حان الآن موعد صلاة ${PrayerCalculator.localizedName(pName, true)}" else "${PrayerCalculator.localizedName(pName, false)} Prayer Time"
+                        enforceLockOverlay("PRAYER_LOCK", msg, endMs)
+                    } else {
+                        playIqamaOnly(pName)
+                    }
+                }
+                scheduleNextPrayerAlarms()
             }
         }
         return START_STICKY
@@ -309,15 +424,22 @@ class GuardianService : Service() {
         return pm.isInteractive
     }
 
+    private fun startOfTodayMillis(): Long {
+        return Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
     private fun getForegroundPackage(): String? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
-        val events = usm.queryEvents(end - 10_000L, end)
+        val events = usm.queryEvents(end - 120_000L, end)
         val ev = UsageEvents.Event()
         var latestPkg: String? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(ev)
-            if (ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+            if (ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED || ev.eventType == 1) {
                 latestPkg = ev.packageName
             }
         }
@@ -325,9 +447,32 @@ class GuardianService : Service() {
             lastDetectedPkg = latestPkg
             return latestPkg
         }
-        if (lastDetectedPkg != null) return lastDetectedPkg
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, end - 30_000L, end)
-        return stats?.maxByOrNull { it.lastTimeUsed }?.packageName
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfTodayMillis(), end)
+        val top = stats?.maxByOrNull { it.lastTimeUsed }?.packageName
+        if (top != null) {
+            lastDetectedPkg = top
+            return top
+        }
+        return lastDetectedPkg
+    }
+
+    private fun syncRealAppUsageFromSystem() {
+        try {
+            val rules = store.getAppRules()
+            if (rules.isEmpty()) return
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val agg = usm.queryAndAggregateUsageStats(startOfTodayMillis(), System.currentTimeMillis()) ?: return
+            var changed = false
+            for (rule in rules) {
+                val stat = agg[rule.packageName] ?: continue
+                val realSec = (stat.totalTimeInForeground / 1000L).toInt()
+                if (realSec > rule.secondsUsedToday) {
+                    rule.secondsUsedToday = realSec
+                    changed = true
+                }
+            }
+            if (changed) store.saveAppRules(rules)
+        } catch (_: Exception) { }
     }
 
     private fun enforceLockOverlay(mode: String, reason: String, endMillis: Long = 0L) {
@@ -483,7 +628,9 @@ class GuardianService : Service() {
     private fun evaluateRules() {
         store.ensureToday()
         if (tickCounter % 3 == 0) updateDataQuotaUsage()
+        if (tickCounter % 10 == 0) syncRealAppUsageFromSystem()
         if (tickCounter % 15 == 0) checkProactiveReminders()
+        if (tickCounter % 600 == 0) scheduleNextPrayerAlarms()
         updatePersistentPrayerNotification()
         if (tickCounter % 60 == 0) {
             store.recordDayStats(store.todayStr(), store.phoneSecondsUsedToday, store.dataUsedTodayBytes)
@@ -512,9 +659,23 @@ class GuardianService : Service() {
             store.prayerDurationMinutes, store.iqamaDelayMinutes
         )
 
-        // Independent Mosque Auto-Silent: silences phone when Iqama/Prayer enters, auto-restores sound when duration ends!
+        // Trigger Iqama audio reliably if we just entered the Iqama window
+        if (rawPrayerWindow != null) {
+            val iqKey = "${store.todayStr()}_iqama_${rawPrayerWindow.name}"
+            if (lastIqamaPlayedKey != iqKey) {
+                lastIqamaPlayedKey = iqKey
+                iqamaAudioStartedAt = System.currentTimeMillis()
+                if (!store.prayerLockEnabled || !isScreenOn()) {
+                    playIqamaOnly(rawPrayerWindow.name)
+                }
+            }
+        }
+
+        // Independent Mosque Auto-Silent: wait 35s after Iqama audio starts so El-Hosary Iqama finishes cleanly, then go Silent!
         if (rawPrayerWindow != null && store.mosqueAutoSilentEnabled) {
-            enableMosqueSilent()
+            if (System.currentTimeMillis() - iqamaAudioStartedAt > 35_000L) {
+                enableMosqueSilent()
+            }
         } else if (store.savedRingerMode != -1) {
             restoreRingerMode()
         }
