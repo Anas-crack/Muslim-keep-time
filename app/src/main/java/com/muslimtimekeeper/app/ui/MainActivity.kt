@@ -113,7 +113,15 @@ class MainActivity : AppCompatActivity() {
 
     // Translucent Frosted Glass (Glassmorphism Wallpaper Blur) Palette — Dark & Light Glass
     private fun bgCanvas(): Int = Color.parseColor(if (store.isDarkMode) "#7807111F" else "#96EBF3F9")
-    private fun bgBar(): Int = Color.parseColor(if (store.isDarkMode) "#99091526" else "#B8FFFFFF")
+    private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
+
+    private fun bgBar(): Int {
+        return when (activeSeason()) {
+            "RAMADAN" -> Color.parseColor("#DD140D2E")
+            "EID" -> Color.parseColor("#DD0B2D2A")
+            else -> Color.parseColor(if (store.isDarkMode) "#99091526" else "#B8FFFFFF")
+        }
+    }
     private fun bgCard(): Int = Color.parseColor(if (store.isDarkMode) "#6E0F2036" else "#99FFFFFF")
     private fun borderCol(): Int = Color.parseColor(if (store.isDarkMode) "#447DD3FC" else "#6694A3B8")
     private fun textPrimary(): Int = Color.parseColor(if (store.isDarkMode) "#F8FAFC" else "#0F172A")
@@ -521,8 +529,26 @@ class MainActivity : AppCompatActivity() {
             if (ramExpanded) toggleRamadanRibbon(false)
         }, 4600L)
 
+        val curSeason = activeSeason()
+        if (curSeason == "RAMADAN") {
+            ramMsgTv.text = if (arShell) "🏮 رمضان كريم ومبارك — تقبل الله صيامكم وقيامكم ✨" else "🏮 Ramadan Kareem — May Allah accept your fasting ✨"
+            ramBar.background = gradientBg("#2E1065", "#78350F", 14)
+        } else if (curSeason == "EID") {
+            ramMsgTv.text = if (arShell) "🎉 عيد مبارك وسعيد — كل عام وأنتم بخير 🍪💵🌙" else "🎉 Eid Mubarak — Joy & Blessings to You 🍪💵🌙"
+            ramBar.background = gradientBg("#065F46", "#B45309", 14)
+        }
         root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(navBar)
-        setContentView(root)
+
+        val shellHost = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        shellHost.addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val seasonOverlay = SeasonalOverlayView(this).apply {
+            seasonMode = curSeason
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        shellHost.addView(seasonOverlay)
+        setContentView(shellHost)
     }
 
     private fun renderTab(index: Int) {
@@ -1066,7 +1092,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
-                    selectedPrayerKey = if (selectedPrayerKey == k) null else k
+                    selectedPrayerKey = k
                     renderTab(4)
                 }
             }
@@ -2983,6 +3009,36 @@ class MainActivity : AppCompatActivity() {
             }
         })
         col.addView(pinCard)
+
+        // Seasonal Theme Card (Auto Ramadan & Eid + Instant Preview!)
+        val seasonCard = makeCard(if (store.isArabic) "🏮 ثيم رمضان والعيد التلقائي" else "🏮 Auto Ramadan & Eid Themes", "#F59E0B")
+        seasonCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "يعمل ستايل رمضان تلقائيًا في 1 رمضان ويتحول لستايل العيد تلقائيًا يوم الوقفة وأيام العيد، ويمكنك معاينتهما الآن:"
+            else "Ramadan theme activates automatically on 1 Ramadan and switches to Eid theme on Eid Eve. You can also preview either theme anytime:"
+            textSize = 12f; setTextColor(textMuted()); setPadding(0, 0, 0, dp(8))
+        })
+        val sRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val sModes = listOf(
+            "AUTO" to (if (store.isArabic) "🔄 تلقائي" else "🔄 Auto"),
+            "RAMADAN" to (if (store.isArabic) "🏮 رمضان" else "🏮 Ramadan"),
+            "EID" to (if (store.isArabic) "🎉 العيد" else "🎉 Eid")
+        )
+        for ((code, lbl) in sModes) {
+            val isAct = (store.seasonThemeOverride == code)
+            sRow.addView(Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                background = if (isAct) gradientBg("#D97706", "#F59E0B", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (isAct) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener {
+                    store.seasonThemeOverride = code
+                    buildShell()
+                    renderTab(currentTab)
+                }
+            })
+        }
+        seasonCard.addView(sRow)
+        col.addView(seasonCard)
 
         // OTA Update Card
         val updCard = makeCard(if (store.isArabic) "🔄 تحديث التطبيق تلقائياً (OTA)" else "🔄 In-App Auto-Update (OTA)", "#0284C7")

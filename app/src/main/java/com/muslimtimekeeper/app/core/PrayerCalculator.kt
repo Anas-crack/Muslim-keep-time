@@ -374,4 +374,28 @@ object PrayerCalculator {
             else -> "ISHA"
         }
     }
+
+    /**
+     * Automatically activates "RAMADAN" from 1 Ramadan until Waqfah (last day of Ramadan),
+     * then automatically switches to "EID" on Waqfah + Eid Al-Fitr (1-4 Shawwal) & Eid Al-Adha (9-13 Dhul Hijjah),
+     * and returns to "NORMAL" afterwards.
+     */
+    fun getActiveSeason(offsetDays: Int = 0, overrideMode: String = "AUTO"): String {
+        if (overrideMode == "RAMADAN" || overrideMode == "EID") return overrideMode
+        return try {
+            val hc = getUmmAlQuraNow(offsetDays)
+            val m = hc.get(IslamicCalendar.MONTH) // 8=Ramadan, 9=Shawwal, 11=Dhul Hijjah
+            val d = hc.get(IslamicCalendar.DAY_OF_MONTH)
+            val maxD = hc.getActualMaximum(IslamicCalendar.DAY_OF_MONTH)
+            when {
+                m == 8 && d < maxD -> "RAMADAN"           // 1 Ramadan until day before Waqfah
+                m == 8 && d >= maxD -> "EID"              // Waqfat Eid Al-Fitr -> Eid theme begins!
+                m == 9 && d in 1..4 -> "EID"              // Eid Al-Fitr days
+                m == 11 && d in 9..13 -> "EID"            // Waqfat Arafah & Eid Al-Adha
+                else -> "NORMAL"
+            }
+        } catch (_: Exception) {
+            "NORMAL"
+        }
+    }
 }

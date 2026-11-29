@@ -176,6 +176,10 @@ class PrefsStore(context: Context) {
         get() = prefs.getBoolean("prayer_lock_enabled", true)
         set(v) = prefs.edit().putBoolean("prayer_lock_enabled", v).apply()
 
+    var seasonThemeOverride: String
+        get() = prefs.getString("season_theme_override", "AUTO") ?: "AUTO"
+        set(v) = prefs.edit().putString("season_theme_override", v).apply()
+
     var hijriOffsetDays: Int
         get() = prefs.getInt("hijri_offset_days", 0)
         set(v) = prefs.edit().putInt("hijri_offset_days", v.coerceIn(-2, 2)).apply()
