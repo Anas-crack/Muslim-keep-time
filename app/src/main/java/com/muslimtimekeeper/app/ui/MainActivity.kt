@@ -128,7 +128,13 @@ class MainActivity : AppCompatActivity() {
     private fun textMuted(): Int = Color.parseColor(if (store.isDarkMode) "#CBD5E1" else "#475569")
     private fun btnNeutralBg(): String = if (store.isDarkMode) "#661E293B" else "#88E2E8F0"
     private fun btnNeutralFg(): String = if (store.isDarkMode) "#F8FAFC" else "#0F172A"
-    private fun accentCol(): Int = Color.parseColor(if (store.isDarkMode) "#38BDF8" else "#0284C7")
+    private fun accentCol(): Int {
+        return when (activeSeason()) {
+            "RAMADAN" -> Color.parseColor("#FBBF24")
+            "EID" -> Color.parseColor("#34D399")
+            else -> Color.parseColor(if (store.isDarkMode) "#38BDF8" else "#0284C7")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -424,7 +430,17 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        titleBox.addView(TextView(this).apply { text = s("app_name"); textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()) })
+        titleBox.addView(TextView(this).apply {
+            val sNow = activeSeason()
+            text = when (sNow) {
+                "RAMADAN" -> "🏮 " + s("app_name")
+                "EID" -> "🎉 " + s("app_name")
+                else -> s("app_name")
+            }
+            textSize = 15.5f
+            setTypeface(if (sNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+            setTextColor(if (sNow == "RAMADAN") Color.parseColor("#FDE68A") else if (sNow == "EID") Color.parseColor("#A7F3D0") else textPrimary())
+        })
         titleBox.addView(TextView(this).apply {
             text = if (store.isArabic) "أهلاً ${store.userName.ifBlank { "" }}" else "Hi ${store.userName.ifBlank { "" }}"
             textSize = 11.5f; setTextColor(textMuted())
@@ -539,16 +555,7 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(navBar)
 
-        val shellHost = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        }
-        shellHost.addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val seasonOverlay = SeasonalOverlayView(this).apply {
-            seasonMode = curSeason
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        }
-        shellHost.addView(seasonOverlay)
-        setContentView(shellHost)
+        setContentView(root)
     }
 
     private fun renderTab(index: Int) {
@@ -593,11 +600,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun makeCard(title: String? = null, borderHex: String? = null): LinearLayout {
+        val season = activeSeason()
+        val effectiveBorder = borderHex ?: when (season) {
+            "RAMADAN" -> "#D97706"
+            "EID" -> "#10B981"
+            else -> null
+        }
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = cardBg(borderHex); setPadding(dp(16), dp(16), dp(16), dp(16))
+            orientation = LinearLayout.VERTICAL
+            background = when (season) {
+                "RAMADAN" -> gradientBg("#CC1D1144", "#CC120B2E", 18).apply { setStroke(dp(1), Color.parseColor(effectiveBorder ?: "#D97706")) }
+                "EID" -> gradientBg("#CC0B332E", "#CC072420", 18).apply { setStroke(dp(1), Color.parseColor(effectiveBorder ?: "#F59E0B")) }
+                else -> cardBg(borderHex)
+            }
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
             if (title != null) addView(TextView(this@MainActivity).apply {
-                text = title; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, 0, 0, dp(10))
+                text = when (season) {
+                    "RAMADAN" -> "۞ $title ۞"
+                    "EID" -> "✨ $title ✨"
+                    else -> title
+                }
+                textSize = 15f
+                setTypeface(if (season != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+                setTextColor(accentCol())
+                setPadding(0, 0, 0, dp(10))
             })
         }
     }
@@ -615,20 +642,44 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
 
-        // 1. Emerald Hero Greeting Card
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = gradientBg(if (store.isDarkMode) "#880F2942" else "#B80284C7", if (store.isDarkMode) "#780C4A6E" else "#A80369A1", 22).apply { setStroke(dp(1), Color.parseColor("#557DD3FC")) }
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+        // 1. Seasonal Hero Greeting Card (with Hanging Ramadan Lanterns or Eid Bunting/Kahk/Eidiya on the Card itself!)
+        val seasonNow = activeSeason()
+        val heroBg = when (seasonNow) {
+            "RAMADAN" -> gradientBg("#2E1065", "#78350F", 22).apply { setStroke(dp(2), Color.parseColor("#F59E0B")) }
+            "EID" -> gradientBg("#064E3B", "#B45309", 22).apply { setStroke(dp(2), Color.parseColor("#FDE047")) }
+            else -> gradientBg(if (store.isDarkMode) "#880F2942" else "#B80284C7", if (store.isDarkMode) "#780C4A6E" else "#A80369A1", 22).apply { setStroke(dp(1), Color.parseColor("#557DD3FC")) }
+        }
+        val heroFrame = FrameLayout(this).apply {
+            background = heroBg
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) }
         }
+        val heroTopPad = if (seasonNow != "NORMAL") dp(42) else dp(18)
+        val heroSidePad = if (seasonNow != "NORMAL") dp(36) else dp(18)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(heroSidePad, heroTopPad, heroSidePad, dp(18))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        }
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val greetWord = if (store.isArabic) (if (hour < 12) "صباح الخير" else "مساء الخير") else (if (hour < 12) "Good Morning" else "Good Evening")
+        val greetWord = when (seasonNow) {
+            "RAMADAN" -> if (store.isArabic) "🏮 رمضان كريم ومبارك" else "🏮 Ramadan Kareem"
+            "EID" -> if (store.isArabic) "🎉 عيد سعيد ومبارك" else "🎉 Eid Mubarak"
+            else -> if (store.isArabic) (if (hour < 12) "☀️ صباح الخير" else "🌙 مساء الخير") else (if (hour < 12) "☀️ Good Morning" else "🌙 Good Evening")
+        }
         val displayName = store.userName.ifBlank { if (store.isArabic) "أنس" else "Anas" }
 
-        hero.addView(TextView(this).apply { text = "☀️  $greetWord"; textSize = 13f; setTextColor(Color.parseColor("#D1FAE5")) })
         hero.addView(TextView(this).apply {
-            text = "$displayName 👋"; textSize = 24f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            text = greetWord; textSize = 13.5f
+            setTypeface(if (seasonNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+            setTextColor(if (seasonNow != "NORMAL") Color.parseColor("#FDE68A") else Color.parseColor("#D1FAE5"))
+            gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.START
+        })
+        hero.addView(TextView(this).apply {
+            text = if (seasonNow != "NORMAL") "۞ $displayName ۞" else "$displayName 👋"
+            textSize = 24f
+            setTypeface(if (seasonNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.START
             setPadding(0, dp(2), 0, dp(2))
         })
         val dateFmt = SimpleDateFormat("EEEE • dd MMMM", if (store.isArabic) Locale("ar") else Locale.US)
@@ -659,7 +710,15 @@ class MainActivity : AppCompatActivity() {
         addMiniPill("${store.getAppRules().size}", if (store.isArabic) "تطبيقات" else "Apps")
         addMiniPill(if (store.webSafetyEnabled) "✓" else "✕", if (store.isArabic) "الويب" else "Web")
         hero.addView(pillsRow)
-        col.addView(hero)
+        heroFrame.addView(hero)
+        if (seasonNow != "NORMAL") {
+            val heroDecor = SeasonalOverlayView(this).apply {
+                seasonMode = seasonNow
+                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            }
+            heroFrame.addView(heroDecor)
+        }
+        col.addView(heroFrame)
 
         // 2. Daily Screen Time Progress Card (Clean modern style)
         val progCard = makeCard()

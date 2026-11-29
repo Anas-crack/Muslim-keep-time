@@ -13,11 +13,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Touch-transparent seasonal decoration overlay:
- * - "RAMADAN": Gently swaying golden Ramadan lanterns (Fanoos) on left & right sides,
- *   draped fairy lights along the top, glowing crescent & geometric stars.
- * - "EID": Festive Eid bunting, gently twinkling celebratory sparkles, crescent,
- *   Kahk & Eidiya coin accents along the top corners.
+ * Touch-transparent seasonal Hero Card frame:
+ * - Clips neatly inside the Hero Card's rounded corners.
+ * - "RAMADAN": Draped twinkling golden fairy lights across the top edge, gently swaying
+ *   golden Ramadan lanterns (Fanoos) on both sides, and softly rotating 8-pointed Islamic stars & crescent.
+ * - "EID": Colorful festive Eid bunting along the top edge, softly rotating/bobbing Kahk,
+ *   Eidiya, golden crescent, and sparkling fireworks along the edges without obscuring text.
  */
 class SeasonalOverlayView(context: Context) : View(context) {
     var seasonMode: String = "NORMAL" // "NORMAL", "RAMADAN", "EID"
@@ -32,8 +33,8 @@ class SeasonalOverlayView(context: Context) : View(context) {
 
     private val wirePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.6f
-        color = Color.parseColor("#D97706")
+        strokeWidth = 2.4f
+        color = Color.parseColor("#F59E0B")
     }
     private val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -41,11 +42,12 @@ class SeasonalOverlayView(context: Context) : View(context) {
     }
     private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val darkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#1E1B4B")
-    }
     private val flagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val starStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f
+        color = Color.parseColor("#FDE68A")
+    }
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
@@ -69,53 +71,73 @@ class SeasonalOverlayView(context: Context) : View(context) {
         lastMs = now
         animT = (animT + dt) % 3600f
 
+        val clip = Path().apply { addRoundRect(RectF(0f, 0f, w, h), 44f, 44f, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clip)
+
         if (seasonMode == "RAMADAN") {
-            drawRamadanDecor(canvas, w)
+            drawRamadanCardDecor(canvas, w, h)
         } else if (seasonMode == "EID") {
-            drawEidDecor(canvas, w)
+            drawEidCardDecor(canvas, w, h)
         }
+
+        canvas.restore()
         postInvalidateOnAnimation()
     }
 
-    private fun drawRamadanDecor(canvas: Canvas, w: Float) {
-        // 1. Draped golden fairy lights cord across top
+    private fun drawRamadanCardDecor(canvas: Canvas, w: Float, h: Float) {
+        // 1. Draped golden fairy-light garland across the very top edge of the Hero Card
         val cord = Path().apply {
-            moveTo(0f, 18f)
-            quadTo(w * 0.25f, 54f, w * 0.50f, 22f)
-            quadTo(w * 0.75f, 54f, w, 18f)
+            moveTo(0f, 8f)
+            quadTo(w * 0.25f, 38f, w * 0.50f, 12f)
+            quadTo(w * 0.75f, 38f, w, 8f)
         }
         canvas.drawPath(cord, wirePaint)
 
-        // Twinkling warm bulbs along the top cord
         for (i in 1..11) {
             val t = i / 12f
             val bx = w * t
             val by = if (t <= 0.5f) {
                 val u = t * 2f
-                (1 - u) * (1 - u) * 18f + 2 * (1 - u) * u * 54f + u * u * 22f
+                (1 - u) * (1 - u) * 8f + 2 * (1 - u) * u * 38f + u * u * 12f
             } else {
                 val u = (t - 0.5f) * 2f
-                (1 - u) * (1 - u) * 22f + 2 * (1 - u) * u * 54f + u * u * 18f
+                (1 - u) * (1 - u) * 12f + 2 * (1 - u) * u * 38f + u * u * 8f
             }
-            val tw = 0.55f + 0.45f * sin(animT * 3.2f + i * 1.1f)
+            val tw = 0.55f + 0.45f * sin(animT * 3.4f + i * 1.1f)
             val bulbCol = if (i % 2 == 0) Color.parseColor("#FDE047") else Color.parseColor("#38BDF8")
             glowPaint.shader = RadialGradient(
-                bx, by + 6f, 16f * tw,
-                intArrayOf(Color.argb((140 * tw).toInt(), Color.red(bulbCol), Color.green(bulbCol), Color.blue(bulbCol)), Color.TRANSPARENT),
+                bx, by + 5f, 14f * tw,
+                intArrayOf(Color.argb((145 * tw).toInt(), Color.red(bulbCol), Color.green(bulbCol), Color.blue(bulbCol)), Color.TRANSPARENT),
                 null, Shader.TileMode.CLAMP
             )
-            canvas.drawCircle(bx, by + 6f, 16f * tw, glowPaint)
+            canvas.drawCircle(bx, by + 5f, 14f * tw, glowPaint)
             lightPaint.color = bulbCol
-            canvas.drawCircle(bx, by + 6f, 4.5f, lightPaint)
+            canvas.drawCircle(bx, by + 5f, 4f, lightPaint)
         }
 
-        // 2. Gently swaying Ramadan Lanterns (Fanoos) hanging on left & right sides
-        val swayL = sin(animT * 1.6f) * 5.5f
-        val swayR = sin(animT * 1.6f + 1.4f) * 5.5f
-        drawLantern(canvas, w * 0.065f, 10f, 78f, swayL, 1.0f)
-        drawLantern(canvas, w * 0.935f, 10f, 92f, swayR, 1.0f)
-        drawLantern(canvas, w * 0.16f, 18f, 46f, swayR * 0.8f, 0.72f)
-        drawLantern(canvas, w * 0.84f, 18f, 46f, swayL * 0.8f, 0.72f)
+        // 2. Gently swaying Ramadan Lanterns (Fanoos) framing the left & right outer edges of the card
+        val swayL = sin(animT * 1.7f) * 6f
+        val swayR = sin(animT * 1.7f + 1.5f) * 6f
+        drawLantern(canvas, w * 0.065f, 6f, 54f, swayL, 0.92f)
+        drawLantern(canvas, w * 0.935f, 6f, 64f, swayR, 0.92f)
+
+        // 3. Softly rotating golden 8-pointed Islamic stars in subtle corner margins (never covering text!)
+        val spinDeg = (animT * 28f) % 360f
+        drawRotatingStar(canvas, w * 0.14f, 44f, 14f, spinDeg)
+        drawRotatingStar(canvas, w * 0.86f, 44f, 14f, -spinDeg)
+    }
+
+    private fun drawRotatingStar(canvas: Canvas, cx: Float, cy: Float, r: Float, deg: Float) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(deg)
+        starStroke.alpha = 185
+        canvas.drawRect(-r * 0.7f, -r * 0.7f, r * 0.7f, r * 0.7f, starStroke)
+        canvas.rotate(45f)
+        canvas.drawRect(-r * 0.7f, -r * 0.7f, r * 0.7f, r * 0.7f, starStroke)
+        canvas.drawCircle(0f, 0f, 3.2f, goldPaint)
+        canvas.restore()
     }
 
     private fun drawLantern(canvas: Canvas, anchorX: Float, anchorY: Float, chainLen: Float, angleDeg: Float, scale: Float) {
@@ -124,45 +146,38 @@ class SeasonalOverlayView(context: Context) : View(context) {
         canvas.rotate(angleDeg)
         canvas.scale(scale, scale)
 
-        // Golden chain
         canvas.drawLine(0f, 0f, 0f, chainLen, wirePaint)
 
-        // Warm lantern glow
-        val pulse = 0.75f + 0.25f * sin(animT * 2.5f + anchorX)
+        val pulse = 0.75f + 0.25f * sin(animT * 2.6f + anchorX)
         glowPaint.shader = RadialGradient(
-            0f, chainLen + 26f, 38f * pulse,
-            intArrayOf(Color.argb((150 * pulse).toInt(), 251, 191, 36), Color.TRANSPARENT),
+            0f, chainLen + 24f, 34f * pulse,
+            intArrayOf(Color.argb((155 * pulse).toInt(), 251, 191, 36), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(0f, chainLen + 26f, 38f * pulse, glowPaint)
+        canvas.drawCircle(0f, chainLen + 24f, 34f * pulse, glowPaint)
 
-        // Lantern dome cap
-        canvas.drawArc(RectF(-12f, chainLen, 12f, chainLen + 16f), 180f, 180f, true, goldPaint)
-        // Lantern body (faceted diamond/hex shape)
+        canvas.drawArc(RectF(-11f, chainLen, 11f, chainLen + 14f), 180f, 180f, true, goldPaint)
         val body = Path().apply {
-            moveTo(-12f, chainLen + 10f)
-            lineTo(12f, chainLen + 10f)
-            lineTo(16f, chainLen + 28f)
-            lineTo(9f, chainLen + 44f)
-            lineTo(-9f, chainLen + 44f)
-            lineTo(-16f, chainLen + 28f)
+            moveTo(-11f, chainLen + 9f)
+            lineTo(11f, chainLen + 9f)
+            lineTo(14f, chainLen + 26f)
+            lineTo(8f, chainLen + 40f)
+            lineTo(-8f, chainLen + 40f)
+            lineTo(-14f, chainLen + 26f)
             close()
         }
         canvas.drawPath(body, goldPaint)
-        // Inner warm glowing glass pane
         lightPaint.color = Color.parseColor("#FEF08A")
-        canvas.drawRoundRect(RectF(-8f, chainLen + 15f, 8f, chainLen + 38f), 6f, 6f, lightPaint)
-        // Bottom finial
-        canvas.drawCircle(0f, chainLen + 47f, 3.5f, goldPaint)
-
+        canvas.drawRoundRect(RectF(-7f, chainLen + 14f, 7f, chainLen + 35f), 5f, 5f, lightPaint)
+        canvas.drawCircle(0f, chainLen + 43f, 3.2f, goldPaint)
         canvas.restore()
     }
 
-    private fun drawEidDecor(canvas: Canvas, w: Float) {
-        // 1. Festive Colorful Eid Bunting Flags across top
+    private fun drawEidCardDecor(canvas: Canvas, w: Float, h: Float) {
+        // 1. Festive Colorful Bunting Flags across the top edge of the Hero Card
         val cord = Path().apply {
-            moveTo(0f, 14f)
-            quadTo(w * 0.5f, 52f, w, 14f)
+            moveTo(0f, 8f)
+            quadTo(w * 0.5f, 38f, w, 8f)
         }
         canvas.drawPath(cord, wirePaint)
         val flagCols = intArrayOf(
@@ -178,27 +193,37 @@ class SeasonalOverlayView(context: Context) : View(context) {
             val x1 = w * t1
             val x2 = w * t2
             val xm = (x1 + x2) / 2f
-            val y1 = (1 - t1) * (1 - t1) * 14f + 2 * (1 - t1) * t1 * 52f + t1 * t1 * 14f
-            val y2 = (1 - t2) * (1 - t2) * 14f + 2 * (1 - t2) * t2 * 52f + t2 * t2 * 14f
-            val sway = sin(animT * 2.2f + i) * 3f
+            val y1 = (1 - t1) * (1 - t1) * 8f + 2 * (1 - t1) * t1 * 38f + t1 * t1 * 8f
+            val y2 = (1 - t2) * (1 - t2) * 8f + 2 * (1 - t2) * t2 * 38f + t2 * t2 * 8f
+            val sway = sin(animT * 2.4f + i) * 2.8f
             val tri = Path().apply {
                 moveTo(x1 + 3f, y1)
                 lineTo(x2 - 3f, y2)
-                lineTo(xm + sway, (y1 + y2) / 2f + 22f)
+                lineTo(xm + sway, (y1 + y2) / 2f + 18f)
                 close()
             }
             flagPaint.color = flagCols[i % flagCols.size]
             canvas.drawPath(tri, flagPaint)
         }
 
-        // 2. Gentle Festive Eid Icons hanging on corners (Kahk, Eidiya, Crescent, Sparkles)
-        val bobL = sin(animT * 2.0f) * 5f
-        val bobR = sin(animT * 2.0f + 1.6f) * 5f
-        emojiPaint.textSize = 36f
-        canvas.drawText("🍪", w * 0.08f, 96f + bobL, emojiPaint)
-        canvas.drawText("💵", w * 0.92f, 96f + bobR, emojiPaint)
-        emojiPaint.textSize = 26f
-        canvas.drawText("✨", w * 0.16f, 66f - bobL, emojiPaint)
-        canvas.drawText("🌙", w * 0.84f, 66f - bobR, emojiPaint)
+        // 2. Gently rotating/bobbing Eid motifs (Kahk, Eidiya, Crescent, Sparkles) framing outer corners!
+        val rot = sin(animT * 2.0f) * 14f
+        val spin = (animT * 36f) % 360f
+        drawRotatingStar(canvas, w * 0.14f, 46f, 12f, spin)
+        drawRotatingStar(canvas, w * 0.86f, 46f, 12f, -spin)
+
+        canvas.save()
+        canvas.translate(w * 0.075f, 82f)
+        canvas.rotate(rot)
+        emojiPaint.textSize = 30f
+        canvas.drawText("🍪", 0f, 10f, emojiPaint)
+        canvas.restore()
+
+        canvas.save()
+        canvas.translate(w * 0.925f, 82f)
+        canvas.rotate(-rot)
+        emojiPaint.textSize = 30f
+        canvas.drawText("💵", 0f, 10f, emojiPaint)
+        canvas.restore()
     }
 }
