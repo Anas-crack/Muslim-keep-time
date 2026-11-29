@@ -2091,7 +2091,8 @@ class MainActivity : AppCompatActivity() {
             CatMeta(6, "🕌", "أذكار بعد الصلاة", "Post-Prayer", AdhkarData.postPrayerAdhkarTasbeeh.size, "#D1FAE5", "#10382C"),
             CatMeta(4, "🌅", "الاستيقاظ", "Waking Up", AdhkarData.wakingAdhkar.size, "#FFEDD5", "#3E2414"),
             CatMeta(0, "📿", "تسبيح يومي", "Daily Tasbeeh", AdhkarData.tasbeehLibrary.size, "#E0F2FE", "#102E44"),
-            CatMeta(5, "🛡️", "حصن المسلم", "Hisn Al-Muslim", AdhkarData.hisnSimpleAdhkar.size, "#DCFCE7", "#123824")
+            CatMeta(5, "🛡️", "حصن المسلم", "Hisn Al-Muslim", AdhkarData.hisnSimpleAdhkar.size, "#DCFCE7", "#123824"),
+            CatMeta(7, "💚", "ورد الصلاة على النبي", "Salawat (100x)", AdhkarData.salawatWird.size, "#FCE7F3", "#3B122B")
         )
 
         if (adhkarMenuOpen) {
@@ -2173,6 +2174,7 @@ class MainActivity : AppCompatActivity() {
             4 -> AdhkarData.wakingAdhkar
             5 -> AdhkarData.hisnSimpleAdhkar
             6 -> AdhkarData.postPrayerAdhkarTasbeeh
+            7 -> AdhkarData.salawatWird
             else -> AdhkarData.tasbeehLibrary
         }
         val selIdx = if (adhkarCategory == 0) store.selectedTasbeehIndex.coerceIn(0, list.lastIndex) else adhkarCatIdx.coerceIn(0, list.lastIndex)
@@ -2422,7 +2424,12 @@ class MainActivity : AppCompatActivity() {
                 }, endH, endM, false).show()
             }
         }
-        timeRow.addView(startBtn); timeRow.addView(endBtn)
+        // In RTL (Arabic/Urdu): put "إلى" on LEFT and "من" on RIGHT so reading right-to-left is "من ... إلى ..."!
+        if (Strings.isRtl(store.appLanguage)) {
+            timeRow.addView(endBtn); timeRow.addView(startBtn)
+        } else {
+            timeRow.addView(startBtn); timeRow.addView(endBtn)
+        }
 
         val daysHeader = TextView(this).apply {
             text = if (ar) "📅 أيام المهمة (حتى 4 أيام): ${selectedDays.size} / 4" else "📅 Task Days (max 4): ${selectedDays.size} / 4"

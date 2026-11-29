@@ -144,36 +144,125 @@ object AdhkarData {
         TasbeehItem("5. اللهم بك أصبحنا وبك نحيا", "5. Starting the Day with Allah", "اللَّهُمَّ إِنِّي أَسْأَلُكَ خَيْرَ هَذَا الْيَوْمِ وَبَرَكَتَهُ وَهُدَاهُ، وَأَعُوذُ بِكَ مِنْ شَرِّهِ", "O Allah, I ask You for the goodness, blessing, and guidance of this day.", "الدليل: طلب البركة والهداية في بداية اليوم.", "Seeking blessing and guidance at the start of the day.", 1)
     )
 
-    // 7. Simple Everyday Hisn Al-Muslim Adhkar for Kids & Everyone (16 essential short Adhkar)
+    // 7. Simple Everyday Hisn Al-Muslim Adhkar with COMPLETE Prophetic Hadith, Narrator & Source
     val hisnSimpleAdhkar: List<TasbeehItem> = listOf(
-        TasbeehItem("قبل الطعام", "Before Eating", "بِسْمِ اللَّهِ", "Bismillah (In the name of Allah)", "إذا نسي في أوله فليقل: بسم الله في أوله وآخره.", "If forgotten at first, say: Bismillahi fi awwalihi wa akhirihi.", 1),
-        TasbeehItem("بعد الطعام", "After Eating", "الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنِي هَذَا وَرَزَقَنِيهِ مِنْ غَيْرِ حَوْلٍ مِنِّي وَلَا قُوَّةٍ", "Praise be to Allah Who fed me this without any power from me.", "من قالها بعد الطعام غُفر له ما تقدم من ذنبه (الترمذي).", "Forgives past sins (Tirmidhi).", 1),
-        TasbeehItem("دخول الخلاء", "Entering Restroom", "بِسْمِ اللَّهِ، اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْخُبُثِ وَالْخَبَائِثِ", "In the name of Allah, O Allah I seek refuge in You from evil.", "يُقال قبل الدخول بالقدم اليسرى (متفق عليه).", "Recited before entering with the left foot.", 1),
-        TasbeehItem("الخروج من الخلاء", "Leaving Restroom", "غُفْرَانَكَ", "Ghufranak (I seek Your forgiveness)", "يُقال عند الخروج بالقدم اليمنى (أبو داود).", "Recited upon exiting with the right foot.", 1),
-        TasbeehItem("دخول المنزل", "Entering Home", "بِسْمِ اللَّهِ وَلَجْنَا، وَبِسْمِ اللَّهِ خَرَجْنَا، وَعَلَى اللَّهِ رَبِّنَا تَوَكَّلْنَا", "In Allah's name we enter and leave, and upon our Lord we rely.", "ثم يُسلّم على أهله فيُطرد الشيطان من البيت.", "Then greet your family with Salam.", 1),
-        TasbeehItem("الخروج من المنزل", "Leaving Home", "بِسْمِ اللَّهِ، تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", "In Allah's name, I place my trust in Allah.", "يُقال له: هُديتَ وكُفيتَ ووُقيتَ وتنحّى عنه الشيطان (أبو داود).", "You are guided, sufficed, and protected.", 1),
-        TasbeehItem("دخول المسجد", "Entering Mosque", "بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ", "O Allah, open for me the gates of Your mercy.", "يُقال عند الدخول بالقدم اليمنى (مسلم).", "Recited entering with the right foot.", 1),
-        TasbeehItem("الخروج من المسجد", "Leaving Mosque", "بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ", "O Allah, I ask You from Your bounty.", "يُقال عند الخروج بالقدم اليسرى (مسلم).", "Recited leaving with the left foot.", 1),
-        TasbeehItem("ركوب السيارة أو السفر", "Riding / Travel", "سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ", "Glory to Him Who subjected this to us.", "يُقال عند ركوب أي وسيلة مواصلات لحفظ المسلم في طريقه.", "Recited when boarding any vehicle.", 1),
-        TasbeehItem("عند العطاس", "When Sneezing", "الْحَمْدُ لِلَّهِ (ويرد أخوه: يَرْحَمُكَ اللَّهُ، فيقول: يَهْدِيكُمُ اللَّهُ وَيُصْلِحُ بَالَكُمْ)", "Alhamdulillah (Reply: YarhamukAllah).", "من آداب الإسلام الجميلة التي تنشر المحبة (البخاري).", "Prophetic etiquette of sneezing.", 1),
-        TasbeehItem("عند نزول المطر", "When It Rains", "اللَّهُمَّ صَيِّبًا نَافِعًا", "O Allah, make it a beneficial rain.", "وقت نزول المطر من أوقات استجابة الدعاء (البخاري).", "Rain is a blessed time for Dua.", 1),
-        TasbeehItem("عند الغضب", "When Angry", "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ", "I seek refuge in Allah from the accursed Shaytan.", "يُذهب الغضب ويهدئ النفس بإذن الله (متفق عليه).", "Calms anger immediately.", 1),
-        TasbeehItem("تسهيل المذاكرة والصعب", "When Facing Difficulty", "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا، وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا", "O Allah, nothing is easy except what You make easy.", "دعاء رائع قبل الامتحانات والمذاكرة وعند أي أمر صعب.", "Great Dua before studying or exams.", 1),
-        TasbeehItem("عند لبس الثوب", "Wearing Clothes", "الْحَمْدُ لِلَّهِ الَّذِي كَسَانِي هَذَا الثَّوْبَ وَرَزَقَنِيهِ مِنْ غَيْرِ حَوْلٍ مِنِّي وَلَا قُوَّةٍ", "Praise be to Allah Who clothed me with this.", "من قالها غُفر له ما تقدم من ذنبه (أبو داود).", "Forgives past sins.", 1),
-        TasbeehItem("بعد سماع الأذان", "After Hearing Adhan", "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ", "O Allah, Lord of this perfect call, grant Muhammad Al-Wasilah.", "حلت له شفاعة النبي ﷺ يوم القيامة (البخاري).", "Earns the Prophet's intercession.", 1),
-        TasbeehItem("دعاء الوالدين", "Dua for Parents", "رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا", "My Lord, have mercy upon my parents as they raised me.", "من أعظم أبواب البر والتوفيق في الدنيا والآخرة.", "Greatest act of kindness to parents.", 1)
+        TasbeehItem("قبل الطعام", "Before Eating", "بِسْمِ اللَّهِ", "Bismillah (In the name of Allah)",
+            "الدليل: عن عائشة رضي الله عنها أن رسول الله ﷺ قال: «إذا أكل أحدكم فليذكر اسم الله تعالى، فإن نسي أن يذكر اسم الله تعالى في أوله فليقل: بسم الله أوله وآخره» (رواه أبو داود والترمذي وصححه الألباني).",
+            "Narrated by Aisha (RA): Say Bismillah before eating (Abu Dawud & Tirmidhi).", 1),
+        TasbeehItem("بعد الطعام", "After Eating", "الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنِي هَذَا وَرَزَقَنِيهِ مِنْ غَيْرِ حَوْلٍ مِنِّي وَلَا قُوَّةٍ", "Praise be to Allah Who fed me this.",
+            "الدليل: عن معاذ بن أنس رضي الله عنه قال: قال رسول الله ﷺ: «من أكل طعاماً فقال: الحمد لله الذي أطعمني هذا ورزقنيه من غير حول مني ولا قوة، غُفر له ما تقدم من ذنبه» (رواه أبو داود والترمذي وحسّنه الألباني).",
+            "Narrated by Mu'adh ibn Anas (RA): Forgives past sins (Abu Dawud & Tirmidhi).", 1),
+        TasbeehItem("دخول الخلاء", "Entering Restroom", "بِسْمِ اللَّهِ، اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْخُبُثِ وَالْخَبَائِثِ", "In the name of Allah, O Allah I seek refuge in You from evil.",
+            "الدليل: عن أنس بن مالك رضي الله عنه قال: كان النبي ﷺ إذا دخل الخلاء قال: «اللهم إني أعوذ بك من الخبث والخبائث» (متفق عليه: رواه البخاري ومسلم)، وزاد الترمذي التسمية في أوله.",
+            "Narrated by Anas ibn Malik (RA) (Sahih al-Bukhari & Sahih Muslim).", 1),
+        TasbeehItem("الخروج من الخلاء", "Leaving Restroom", "غُفْرَانَكَ", "Ghufranak (I seek Your forgiveness)",
+            "الدليل: عن عائشة رضي الله عنها قالت: «كان النبي ﷺ إذا خرج من الغائط قال: غفرانك» (رواه أبو داود والترمذي وابن ماجه وصححه الألباني).",
+            "Narrated by Aisha (RA) (Abu Dawud, Tirmidhi & Ibn Majah).", 1),
+        TasbeehItem("دخول المنزل", "Entering Home", "بِسْمِ اللَّهِ وَلَجْنَا، وَبِسْمِ اللَّهِ خَرَجْنَا، وَعَلَى اللَّهِ رَبِّنَا تَوَكَّلْنَا", "In Allah's name we enter and leave.",
+            "الدليل: عن جابر بن عبد الله رضي الله عنهما أنه سمع النبي ﷺ يقول: «إذا دخل الرجل بيته فذكر الله عند دخوله وعند طعامه، قال الشيطان: لا مبيت لكم ولا عشاء» (رواه مسلم)، وذكر الصيغة أبو داود عن أبي مالك الأشعري.",
+            "Narrated by Jabir (RA) in Sahih Muslim & Abu Dawud.", 1),
+        TasbeehItem("الخروج من المنزل", "Leaving Home", "بِسْمِ اللَّهِ، تَوَكَّلْتُ عَلَى اللَّهِ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", "In Allah's name, I trust in Allah.",
+            "الدليل: عن أنس بن مالك رضي الله عنه أن النبي ﷺ قال: «إذا خرج الرجل من بيته فقال: بسم الله توكلت على الله لا حول ولا قوة إلا بالله، يُقال حينئذ: هُديتَ وكُفيتَ ووُقيتَ، فتتنحى له الشياطين» (رواه أبو داود والترمذي وصححه الألباني).",
+            "Narrated by Anas ibn Malik (RA) (Abu Dawud & Tirmidhi).", 1),
+        TasbeehItem("دخول المسجد", "Entering Mosque", "بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ", "O Allah open for me the gates of Your mercy.",
+            "الدليل: عن أبي حميد أو أبي أسيد رضي الله عنهما قال: قال رسول الله ﷺ: «إذا دخل أحدكم المسجد فليقل: اللهم افتح لي أبواب رحمتك» (رواه مسلم).",
+            "Narrated by Abu Humayd (RA) (Sahih Muslim).", 1),
+        TasbeehItem("الخروج من المسجد", "Leaving Mosque", "بِسْمِ اللَّهِ وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ", "O Allah I ask You from Your bounty.",
+            "الدليل: عن أبي حميد أو أبي أسيد رضي الله عنهما عن النبي ﷺ: «وإذا خرج فليقل: اللهم إني أسألك من فضلك» (رواه مسلم).",
+            "Narrated by Abu Humayd (RA) (Sahih Muslim).", 1),
+        TasbeehItem("ركوب السيارة أو السفر", "Travel / Riding", "سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ", "Glory to Him Who subjected this to us.",
+            "الدليل: عن عبد الله بن عمر رضي الله عنهما أن رسول الله ﷺ كان إذا استوى على بعيره خارجاً إلى سفر كبّر ثلاثاً ثم قال: «سبحان الذي سخّر لنا هذا...» (رواه مسلم).",
+            "Narrated by Ibn Umar (RA) (Sahih Muslim).", 1),
+        TasbeehItem("عند العطاس", "When Sneezing", "الْحَمْدُ لِلَّهِ (ويرد أخوه: يَرْحَمُكَ اللَّهُ، فيقول: يَهْدِيكُمُ اللَّهُ وَيُصْلِحُ بَالَكُمْ)", "Alhamdulillah (Reply: YarhamukAllah).",
+            "الدليل: عن أبي هريرة رضي الله عنه عن النبي ﷺ قال: «إذا عطس أحدكم فليقل: الحمد لله، وليقل له أخوه أو صاحبه: يرحمك الله، فإذا قال له يرحمك الله فليقل: يهديكم الله ويصلح بالكم» (رواه البخاري).",
+            "Narrated by Abu Hurairah (RA) (Sahih al-Bukhari).", 1),
+        TasbeehItem("عند نزول المطر", "When It Rains", "اللَّهُمَّ صَيِّبًا نَافِعًا", "O Allah, make it a beneficial rain.",
+            "الدليل: عن عائشة رضي الله عنها أن رسول الله ﷺ كان إذا رأى المطر قال: «اللهم صيّباً نافعاً» (رواه البخاري).",
+            "Narrated by Aisha (RA) (Sahih al-Bukhari).", 1),
+        TasbeehItem("عند الغضب", "When Angry", "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ", "I seek refuge in Allah from Shaytan.",
+            "الدليل: عن سليمان بن صرد رضي الله عنه قال: استبّ رجلان عند النبي ﷺ فاحمرّ وجه أحدهما، فقال النبي ﷺ: «إني لأعلم كلمة لو قالها لذهب عنه ما يجد، لو قال: أعوذ بالله من الشيطان الرجيم» (متفق عليه: البخاري ومسلم).",
+            "Narrated by Sulayman ibn Surad (RA) (Bukhari & Muslim).", 1),
+        TasbeehItem("تسهيل المذاكرة والصعب", "When Facing Difficulty", "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا، وَأَنْتَ تَجْعَلُ الْحَزْنَ إِذَا شِئْتَ سَهْلًا", "O Allah, nothing is easy except what You make easy.",
+            "الدليل: عن أنس بن مالك رضي الله عنه أن رسول الله ﷺ قال: «اللهم لا سهل إلا ما جعلته سهلاً، وأنت تجعل الحزن إذا شئت سهلاً» (رواه ابن حبان وصححه الألباني في السلسلة الصحيحة).",
+            "Narrated by Anas ibn Malik (RA) (Sahih Ibn Hibban).", 1),
+        TasbeehItem("عند لبس الثوب", "Wearing Clothes", "الْحَمْدُ لِلَّهِ الَّذِي كَسَانِي هَذَا الثَّوْبَ وَرَزَقَنِيهِ مِنْ غَيْرِ حَوْلٍ مِنِّي وَلَا قُوَّةٍ", "Praise be to Allah Who clothed me with this.",
+            "الدليل: عن معاذ بن أنس رضي الله عنه أن رسول الله ﷺ قال: «ومن لبس ثوباً فقال: الحمد لله الذي كساني هذا ورزقنيه من غير حول مني ولا قوة، غُفر له ما تقدم من ذنبه» (رواه أبو داود والترمذي وحسّنه الألباني).",
+            "Narrated by Mu'adh ibn Anas (RA) (Abu Dawud & Tirmidhi).", 1),
+        TasbeehItem("بعد سماع الأذان", "After Hearing Adhan", "اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ وَالصَّلَاةِ الْقَائِمَةِ آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ", "O Allah, Lord of this perfect call...",
+            "الدليل: عن جابر بن عبد الله رضي الله عنهما أن رسول الله ﷺ قال: «من قال حين يسمع النداء: اللهم رب هذه الدعوة التامة والصلاة القائمة آت محمداً الوسيلة والفضيلة وابعثه مقاماً محموداً الذي وعدته، حلّت له شفاعتي يوم القيامة» (رواه البخاري).",
+            "Narrated by Jabir ibn Abdullah (RA) (Sahih al-Bukhari).", 1),
+        TasbeehItem("دعاء الوالدين", "Dua for Parents", "رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا", "My Lord, have mercy upon my parents.",
+            "الدليل: قول الله تعالى في سورة الإسراء (آية 24): ﴿وَقُل رَّبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا﴾، وعن أبي هريرة رضي الله عنه قال النبي ﷺ: «إذا مات الإنسان انقطع عمله إلا من ثلاث... أو ولد صالح يدعو له» (رواه مسلم).",
+            "Quran (17:24) & Sahih Muslim (narrated by Abu Hurairah RA).", 1)
     )
 
-    // 8. Post-Prayer Adhkar for Standalone Adhkar Tab (14 authentic items)
+    // 8. Post-Prayer Adhkar for Standalone Adhkar Tab with COMPLETE Hadith Evidence, Narrator & Source
+    private val postPrayerEvidencesAr = listOf(
+        "الدليل: عن ثوبان رضي الله عنه قال: «كان رسول الله ﷺ إذا انصرف من صلاته استغفر ثلاثاً، وقال: اللهم أنت السلام ومنك السلام تباركت يا ذا الجلال والإكرام» (رواه مسلم).",
+        "الدليل: عن ثوبان رضي الله عنه في صحيح مسلم: كان النبي ﷺ يقولها فور انصرافه من الصلاة بعد الاستغفار ثلاثاً.",
+        "الدليل: عن المغيرة بن شعبة رضي الله عنه أن رسول الله ﷺ كان يقول في دبر كل صلاة مكتوبة: «لا إله إلا الله وحده لا شريك له...» (متفق عليه: رواه البخاري ومسلم).",
+        "الدليل: عن عبد الله بن الزبير رضي الله عنهما أنه كان يهلّل بهن دبر كل صلاة ويقول: «كان رسول الله ﷺ يهلّل بهن دبر كل صلاة» (رواه مسلم).",
+        "الدليل: عن أبي هريرة رضي الله عنه عن رسول الله ﷺ قال: «من سبّح الله في دبر كل صلاة ثلاثاً وثلاثين، وحمد الله ثلاثاً وثلاثين، وكبّر الله ثلاثاً وثلاثين، فتلك تسعة وتسعون، وقال تمام المائة: لا إله إلا الله وحده لا شريك له... غُفرت خطاياه وإن كانت مثل زبد البحر» (رواه مسلم).",
+        "الدليل: عن أبي هريرة رضي الله عنه في صحيح مسلم (حديث التسبيح والتحميد والتكبير 33 مرة دبر كل صلاة لمغفرة الخطايا).",
+        "الدليل: عن أبي هريرة رضي الله عنه في صحيح مسلم (تمام التسبيح 33 والتحميد 33 والتكبير 33 دبر كل صلاة).",
+        "الدليل: عن أبي هريرة رضي الله عنه في صحيح مسلم: «وقال تمام المائة: لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير، غُفرت خطاياه وإن كانت مثل زبد البحر».",
+        "الدليل: عن أبي أمامة الباهلي رضي الله عنه قال: قال رسول الله ﷺ: «من قرأ آية الكرسي في دبر كل صلاة مكتوبة لم يمنعه من دخول الجنة إلا أن يموت» (رواه النسائي في السنن الكبرى وصححه الألباني).",
+        "الدليل: عن عقبة بن عامر رضي الله عنه قال: «أمرني رسول الله ﷺ أن أقرأ بالمعوذات دبر كل صلاة» (رواه أبو داود والترمذي والنسائي وصححه الألباني).",
+        "الدليل: عن عقبة بن عامر رضي الله عنه: أمر النبي ﷺ بقراءة المعوذات (الإخلاص والفلق والناس) دبر كل صلاة (رواه أبو داود والنسائي).",
+        "الدليل: عن عقبة بن عامر رضي الله عنه: قراءة سورة الناس مع الإخلاص والفلق دبر كل صلاة مكتوبة (رواه أبو داود والنسائي).",
+        "الدليل: عن معاذ بن جبل رضي الله عنه أن رسول الله ﷺ أخذ بيده وقال: «يا معاذ والله إني لأحبك، أوصيك يا معاذ لا تدعنّ في دبر كل صلاة تقول: اللهم أعني على ذكرك وشكرك وحسن عبادتك» (رواه أبو داود والنسائي وصححه الألباني).",
+        "الدليل: عن أم سلمة رضي الله عنها أن النبي ﷺ كان يقول إذا صلى الصبح حين يسلّم: «اللهم إني أسألك علماً نافعاً ورزقاً طيباً وعملاً متقبلاً» (رواه ابن ماجه وأحمد وصححه الألباني)."
+    )
+
     val postPrayerAdhkarTasbeeh: List<TasbeehItem> = postPrayerAdhkar.mapIndexed { idx, d ->
         TasbeehItem(
             titleAr = "${idx + 1}. " + d.arText.take(32) + if (d.arText.length > 32) "..." else "",
             titleEn = "${idx + 1}. " + d.enText.take(32),
             textAr = d.arText,
             textEn = d.enText,
-            fadlAr = "من الأذكار الثابتة بعد السلام من الصلاة المفروضة.",
-            fadlEn = "Authentic Sunnah Dhikr recited immediately after obligatory prayers.",
+            fadlAr = postPrayerEvidencesAr.getOrElse(idx) { "ثابت عن النبي ﷺ في الصحيحين وسنن الحديث دبر كل صلاة مكتوبة." },
+            fadlEn = "Authentic Sunnah Dhikr narrated in Sahih Muslim / Bukhari after obligatory prayers.",
             target = d.targetCount
         )
     }
+
+    // 9. Daily Wird of Salawat on Prophet Muhammad ﷺ (100x Daily Wird!)
+    val salawatWird: List<TasbeehItem> = listOf(
+        TasbeehItem(
+            "ورد الصلاة على النبي ﷺ (100 مرة)",
+            "Daily Salawat Wird (100x)",
+            "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+            "O Allah, send peace, salutations, and blessings upon our Prophet Muhammad ﷺ",
+            "الدليل: عن أبي هريرة رضي الله عنه أن رسول الله ﷺ قال: «من صلّى عليّ واحدة صلّى الله عليه عشراً» (رواه مسلم)، وعن أُبي بن كعب رضي الله عنه قال للنبي ﷺ: أجعل لك صلاتي كلها؟ قال: «إذاً تُكفى همّك ويُغفر لك ذنبك» (رواه الترمذي وحسّنه الألباني).",
+            "Narrated by Abu Hurairah (RA): Whoever sends blessings upon me once, Allah sends ten upon him (Sahih Muslim).",
+            100
+        ),
+        TasbeehItem(
+            "الصلاة الإبراهيمية الكاملة",
+            "Complete Ibrahimiyyah Salawat",
+            "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَى إِبْرَاهِيمَ وَعَلَى آلِ إِبْرَاهِيمَ إِنَّكَ حَمِيدٌ مَجِيدٌ، اللَّهُمَّ بَارِكْ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ، كَمَا بَارَكْتَ عَلَى إِبْرَاهِيمَ وَعَلَى آلِ إِبْرَاهِيمَ إِنَّكَ حَمِيدٌ مَجِيدٌ",
+            "Complete Ibrahimiyyah Salawat upon Prophet Muhammad ﷺ and his family.",
+            "الدليل: عن كعب بن عجرة رضي الله عنه قال: سألنا رسول الله ﷺ كيف الصلاة عليك؟ فقال: «قولوا: اللهم صلّ على محمد وعلى آل محمد كما صليت على إبراهيم...» (متفق عليه: رواه البخاري ومسلم).",
+            "Narrated by Ka'b ibn Ujrah (RA) (Sahih al-Bukhari & Sahih Muslim).",
+            10
+        ),
+        TasbeehItem(
+            "الصلاة على النبي ﷺ (أقرب الناس مجلساً)",
+            "Closest to the Prophet ﷺ on Judgment Day",
+            "صَلَّى اللَّهُ عَلَى مُحَمَّدٍ وَسَلَّمَ",
+            "May Allah send peace and blessings upon Muhammad ﷺ",
+            "الدليل: عن عبد الله بن مسعود رضي الله عنه أن رسول الله ﷺ قال: «أولى الناس بي يوم القيامة أكثرهم عليّ صلاة» (رواه الترمذي وحسّنه الألباني).",
+            "Narrated by Abdullah ibn Mas'ud (RA): The closest to me on Judgment Day are those who send the most Salawat upon me (Tirmidhi).",
+            100
+        ),
+        TasbeehItem(
+            "ورد الصلاة على النبي يوم الجمعة",
+            "Friday Salawat Wird",
+            "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ وَعَلَى آلِهِ وَصَحْبِهِ أَجْمَعِينَ",
+            "O Allah, send peace and blessings upon our Prophet Muhammad, his family, and companions.",
+            "الدليل: عن أوس بن أوس رضي الله عنه قال: قال رسول الله ﷺ: «إن من أفضل أيامكم يوم الجمعة، فأكثروا عليّ من الصلاة فيه، فإن صلاتكم معروضة عليّ» (رواه أبو داود والنسائي وابن ماجه وصححه الألباني).",
+            "Narrated by Aws ibn Aws (RA): Increase Salawat upon me on Friday, for your Salawat are presented to me (Abu Dawud & Nasa'i).",
+            100
+        )
+    )
 }
