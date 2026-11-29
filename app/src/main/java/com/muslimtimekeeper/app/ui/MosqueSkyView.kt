@@ -76,10 +76,10 @@ class MosqueSkyView(context: Context) : View(context) {
         val isSunset = (skyPhase == "MAGHRIB")
         val skyColors = when (skyPhase) {
             "FAJR" -> intArrayOf(Color.parseColor("#0F172A"), Color.parseColor("#312E81"), Color.parseColor("#F9A8D4"))
-            "SUNRISE" -> intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#7DD3FC"), Color.parseColor("#FEF08A"))
-            "DHUHR" -> intArrayOf(Color.parseColor("#7DD3FC"), Color.parseColor("#BAE6FD"), Color.parseColor("#FEF9C3"))
-            "ASR" -> intArrayOf(Color.parseColor("#3B82F6"), Color.parseColor("#93C5FD"), Color.parseColor("#FDBA74"))
-            "MAGHRIB" -> intArrayOf(Color.parseColor("#450A0A"), Color.parseColor("#B91C1C"), Color.parseColor("#F97316"))
+            "SUNRISE" -> intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#7DD3FC"), Color.parseColor("#FEF08A"))
+            "DHUHR" -> intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#BAE6FD"), Color.parseColor("#FFFBEB"))
+            "ASR" -> intArrayOf(Color.parseColor("#60A5FA"), Color.parseColor("#FDE68A"), Color.parseColor("#FB923C"))
+            "MAGHRIB" -> intArrayOf(Color.parseColor("#3B0764"), Color.parseColor("#C2410C"), Color.parseColor("#F97316"))
             else -> intArrayOf(Color.parseColor("#020617"), Color.parseColor("#0F172A"), Color.parseColor("#1E293B"))
         }
 
@@ -111,18 +111,18 @@ class MosqueSkyView(context: Context) : View(context) {
         val pulse = 1f + 0.05f * sin(animPhase * 2f)
         val cxCel = when (skyPhase) {
             "FAJR" -> w * 0.18f
-            "SUNRISE" -> w * 0.85f
+            "SUNRISE" -> w * 0.18f
             "DHUHR" -> w * 0.50f
-            "ASR" -> w * 0.80f
-            "MAGHRIB" -> w * 0.72f
+            "ASR" -> w * 0.84f
+            "MAGHRIB" -> w * 0.74f
             else -> w * 0.82f
         }
         val cyCel = when (skyPhase) {
             "FAJR" -> h * 0.22f
-            "SUNRISE" -> h * 0.32f
-            "DHUHR" -> h * 0.16f
-            "ASR" -> h * 0.28f
-            "MAGHRIB" -> h * 0.52f
+            "SUNRISE" -> h * 0.34f
+            "DHUHR" -> h * 0.14f
+            "ASR" -> h * 0.36f
+            "MAGHRIB" -> h * 0.54f
             else -> h * 0.18f
         }
         val celR = if (isSunset) w * 0.085f else w * 0.06f

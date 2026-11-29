@@ -318,6 +318,29 @@ class SystemOverlayBlocker(
                     text = if (voiceEnabled) (if (ar) "🔇 كتم القراءة" else "🔇 Mute Voice") else (if (ar) "🔊 تفعيل القراءة" else "🔊 Unmute Voice")
                 }
             }
+            val btnPrevDhikr = Button(context).apply {
+                text = if (ar) "↩️ السابق" else "↩️ Prev"
+                setBackgroundColor(Color.parseColor("#B45309"))
+                setTextColor(Color.WHITE)
+                isAllCaps = false
+                textSize = 12.5f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f).apply { marginEnd = 6 }
+                setOnClickListener {
+                    if (left < items[idx].targetCount) {
+                        left = items[idx].targetCount
+                    } else if (idx > 0) {
+                        idx--
+                        left = items[idx].targetCount
+                        stepTv.text = "${idx + 1} / ${items.size}"
+                        val prevText = if (ar) items[idx].arText else items[idx].enText
+                        dhikrTv.text = prevText
+                        speakDhikr(prevText)
+                    }
+                    remTv.text = if (ar) "المتبقي: $left" else "Remaining: $left"
+                    vibrateOverlayDhikr(false)
+                }
+            }
+            voiceRow.addView(btnPrevDhikr)
             voiceRow.addView(btnSpeak)
             voiceRow.addView(btnToggleVoice)
 

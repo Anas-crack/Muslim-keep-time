@@ -82,6 +82,8 @@ class MainActivity : AppCompatActivity() {
     private var mushafDownloading = false
     private var mushafDownloadCancelled = false
     private var showFadlInTasbeeh = true
+    private var adhkarMenuOpen = true
+    private var adhkarFontSp = 22f
     private lateinit var contentContainer: FrameLayout
     private lateinit var navButtons: List<TextView>
     private lateinit var lockStatusChip: TextView
@@ -524,6 +526,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderTab(index: Int) {
+        if (index != 4) selectedPrayerKey = null
         currentTab = index
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
         navButtons.forEachIndexed { i, tv ->
@@ -1083,6 +1086,14 @@ class MainActivity : AppCompatActivity() {
             stripRow.addView(cell)
         }
         stripCard.addView(stripRow)
+        if (selectedPrayerKey != null) {
+            stripCard.addView(TextView(this).apply {
+                text = if (ar) "🔄 اضغط هنا للعودة للصلاة القادمة الحالية" else "🔄 Tap to return to live next prayer"
+                textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+                gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(2))
+                setOnClickListener { selectedPrayerKey = null; renderTab(4) }
+            })
+        }
         stripCard.addView(makeBtn(
             if (ar) "📍 تحديد موقعي وتوقيت بلدي تلقائياً (GPS)" else "📍 Auto-Detect My Country & Prayer Times (GPS)",
             "#0284C7", "#0EA5E9"
@@ -1981,42 +1992,95 @@ class MainActivity : AppCompatActivity() {
         dlg.show()
     }
 
-    // --- Tab 2: Categorized Adhkar & Electronic Tasbeeh (Daily / Morning / Evening / Sleep / Waking) ---
+    // --- Tab 2: Modern Visual Adhkar Grid + Spacious Full-Size Reader (with Original BeadTasbeehView!) ---
     private fun buildTasbeehTab(): View {
         val ar = store.isArabic
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(24)) }
 
-        // 1. Category Selector Bar (5 Categories!)
-        val catCard = makeCard(if (ar) "📿 الأذكار والتسبيح" else "📿 Adhkar & Tasbeeh")
-        val catNames = if (ar) listOf("📿 يومية", "☀️ الصباح (28)", "🌇 المساء (28)", "🌙 النوم (12)", "🌅 الاستيقاظ (5)", "🏰 حصن المسلم (16)", "🕌 بعد الصلاة (14)")
-        else listOf("📿 Daily", "☀️ Morning (28)", "🌇 Evening (28)", "🌙 Sleep (12)", "🌅 Waking (5)", "🏰 Hisn Muslim (16)", "🕌 Post-Prayer (14)")
+        data class CatMeta(val idx: Int, val icon: String, val arTitle: String, val enTitle: String, val count: Int, val bgLight: String, val bgDark: String)
+        val categories = listOf(
+            CatMeta(1, "☀️", "أذكار الصباح", "Morning", AdhkarData.morningAdhkar.size, "#FEF9C3", "#3B3112"),
+            CatMeta(2, "🌙", "أذكار المساء", "Evening", AdhkarData.eveningAdhkar.size, "#E0E7FF", "#1E224A"),
+            CatMeta(3, "🛏️", "أذكار النوم", "Sleep", AdhkarData.sleepAdhkar.size, "#F3E8FF", "#2D1B4E"),
+            CatMeta(6, "🕌", "أذكار بعد الصلاة", "Post-Prayer", AdhkarData.postPrayerAdhkarTasbeeh.size, "#D1FAE5", "#10382C"),
+            CatMeta(4, "🌅", "الاستيقاظ", "Waking Up", AdhkarData.wakingAdhkar.size, "#FFEDD5", "#3E2414"),
+            CatMeta(0, "📿", "تسبيح يومي", "Daily Tasbeeh", AdhkarData.tasbeehLibrary.size, "#E0F2FE", "#102E44"),
+            CatMeta(5, "🛡️", "حصن المسلم", "Hisn Al-Muslim", AdhkarData.hisnSimpleAdhkar.size, "#DCFCE7", "#123824")
+        )
 
-        fun makeCatBtn(idx: Int): Button {
-            val sel = (adhkarCategory == idx)
-            return Button(this).apply {
-                text = catNames[idx]; isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
-                background = if (sel) gradientBg("#059669", "#10B981", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
-                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
-                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
-                setOnClickListener {
-                    adhkarCategory = idx
-                    adhkarCatIdx = 0
-                    tasbeehSessionCount = 0
-                    renderTab(2)
-                }
+        if (adhkarMenuOpen) {
+            // === SCREEN A: Visual Category Grid Menu (Inspired by Reference Screenshot!) ===
+            val heroCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = gradientBg("#0284C7", "#0369A1", 20)
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
             }
-        }
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(6)) }
-        row1.addView(makeCatBtn(0)); row1.addView(makeCatBtn(1)); row1.addView(makeCatBtn(2))
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(4)) }
-        row2.addView(makeCatBtn(3)); row2.addView(makeCatBtn(4)); row2.addView(makeCatBtn(5))
-        val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
-        row3.addView(makeCatBtn(6))
-        catCard.addView(row1)
-        catCard.addView(row2)
-        catCard.addView(row3)
+            heroCard.addView(TextView(this).apply {
+                text = if (ar) "📿 قائمة الأذكار ووردك اليومي" else "📿 Adhkar Library & Daily Wird"
+                textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            })
+            heroCard.addView(TextView(this).apply {
+                text = if (ar) "🗓️ ${PrayerCalculator.formatHijriDate(true, store.hijriOffsetDays)}  •  إجمالي تسبيحاتك: ${store.totalTasbeehCount}"
+                else "🗓️ ${PrayerCalculator.formatHijriDate(false, store.hijriOffsetDays)} • Total Tasbeeh: ${store.totalTasbeehCount}"
+                textSize = 12.5f; setTextColor(Color.parseColor("#E0F2FE")); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4))
+            })
+            heroCard.addView(TextView(this).apply {
+                text = if (ar) "اختر قسم الأذكار للبدء بالقراءة بخط كبير وواضح مع السبحة" else "Choose an Adhkar category to start reading with beads"
+                textSize = 12f; setTextColor(Color.parseColor("#BAE6FD")); gravity = Gravity.CENTER
+            })
+            col.addView(heroCard)
 
+            // 3-column visual category cards grid
+            for (rStart in categories.indices step 3) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                }
+                for (c in 0 until 3) {
+                    val pos = rStart + c
+                    if (pos < categories.size) {
+                        val meta = categories[pos]
+                        val tile = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                            val tileBg = if (store.isDarkMode) meta.bgDark else meta.bgLight
+                            background = gradientBg(tileBg, tileBg, 18).apply {
+                                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#334155" else "#CBD5E1"))
+                            }
+                            setPadding(dp(8), dp(16), dp(8), dp(14))
+                            layoutParams = LinearLayout.LayoutParams(0, dp(122), 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
+                            setOnClickListener {
+                                adhkarCategory = meta.idx
+                                adhkarCatIdx = 0
+                                tasbeehSessionCount = 0
+                                adhkarMenuOpen = false
+                                renderTab(2)
+                            }
+                        }
+                        tile.addView(TextView(this).apply { text = meta.icon; textSize = 32f; gravity = Gravity.CENTER })
+                        tile.addView(TextView(this).apply {
+                            text = if (ar) meta.arTitle else meta.enTitle
+                            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
+                            setPadding(0, dp(8), 0, dp(2))
+                        })
+                        tile.addView(TextView(this).apply {
+                            text = if (ar) "${meta.count} ذكر" else "${meta.count}"
+                            textSize = 10.5f; setTextColor(textMuted()); gravity = Gravity.CENTER
+                        })
+                        row.addView(tile)
+                    } else {
+                        row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, dp(10), 1f).apply { marginStart = dp(4); marginEnd = dp(4) } })
+                    }
+                }
+                col.addView(row)
+            }
+            scroll.addView(col)
+            return scroll
+        }
+
+        // === SCREEN B: Full-Size Spacious Adhkar Reader (with Original Falling-Bead Tasbeeh!) ===
+        val curMeta = categories.firstOrNull { it.idx == adhkarCategory } ?: categories.first()
         val list = when (adhkarCategory) {
             1 -> AdhkarData.morningAdhkar
             2 -> AdhkarData.eveningAdhkar
@@ -2029,86 +2093,144 @@ class MainActivity : AppCompatActivity() {
         val selIdx = if (adhkarCategory == 0) store.selectedTasbeehIndex.coerceIn(0, list.lastIndex) else adhkarCatIdx.coerceIn(0, list.lastIndex)
         val item = list[selIdx]
 
-        catCard.addView(makeBtn(
-            if (ar) "📖 اختيار الذكر (${selIdx + 1} من ${list.size}): ${item.titleAr} ▼"
-            else "📖 Select Dhikr (${selIdx + 1}/${list.size}): ${item.titleEn} ▼",
-            "#0284C7", "#0369A1"
-        ) {
-            val titles = list.map { if (ar) "${it.titleAr}  (${it.target})" else "${it.titleEn}  (${it.target})" }.toTypedArray()
-            AlertDialog.Builder(this)
-                .setTitle(catNames[adhkarCategory])
-                .setItems(titles) { _, which ->
-                    if (adhkarCategory == 0) store.selectedTasbeehIndex = which else adhkarCatIdx = which
-                    tasbeehSessionCount = 0
-                    renderTab(2)
-                }
-                .setNegativeButton(s("cancel"), null)
-                .show()
-        })
-
-        // Bead color theme pills
-        val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(2)) }
-        val themeLabels = if (ar) listOf("⚪ لؤلؤي", "🔵 سماوي", "🟢 زمردي", "🟡 ذهبي") else listOf("⚪ Pearl", "🔵 Blue", "🟢 Green", "🟡 Gold")
-        themeLabels.forEachIndexed { tIdx, lbl ->
-            val sel = (store.selectedBeadTheme == tIdx)
-            val pill = Button(this).apply {
-                text = lbl; isAllCaps = false; textSize = 11.5f
-                background = if (sel) gradientBg("#0284C7", "#0369A1", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
-                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
-                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
-                setOnClickListener { store.selectedBeadTheme = tIdx; renderTab(2) }
-            }
-            themeRow.addView(pill)
+        // 1. Reader Top Header Bar (Back to Grid + Category Name + Font T+/T- + Index)
+        val topBarCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = gradientBg("#0284C7", "#0369A1", 16)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
         }
-        catCard.addView(themeRow)
-        col.addView(catCard)
-
-        // 2. Dhikr Text + Prophetic Virtue / Evidence (الدليل والفضل)
-        val dhikrCard = makeCard()
-        dhikrCard.addView(TextView(this).apply {
-            text = if (ar) item.textAr else item.textEn
-            textSize = 18f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(10))
+        topBarCard.addView(Button(this).apply {
+            text = if (ar) "◀ القائمة" else "◀ Menu"
+            isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
+            setOnClickListener { adhkarMenuOpen = true; renderTab(2) }
         })
-        val fadlTv = TextView(this).apply {
-            text = if (ar) item.fadlAr else item.fadlEn
-            textSize = 13f; setTextColor(accentCol()); gravity = Gravity.CENTER
-            visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
-            setPadding(dp(6), dp(8), dp(6), dp(4))
-        }
-        val fadlToggle = TextView(this).apply {
-            text = if (ar) (if (showFadlInTasbeeh) "فضل الذكر والدليل ▲" else "فضل الذكر والدليل ▼") else (if (showFadlInTasbeeh) "Virtue & Evidence ▲" else "Virtue & Evidence ▼")
-            textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
-            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12); setPadding(dp(14), dp(5), dp(14), dp(5))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        topBarCard.addView(TextView(this).apply {
+            text = "${curMeta.icon} " + (if (ar) curMeta.arTitle else curMeta.enTitle)
+            textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topBarCard.addView(Button(this).apply {
+            text = "T+"; isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(34)).apply { marginEnd = dp(4) }
+            setOnClickListener { adhkarFontSp = (adhkarFontSp + 2f).coerceAtMost(32f); renderTab(2) }
+        })
+        topBarCard.addView(Button(this).apply {
+            text = "T-"; isAllCaps = false; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(34)).apply { marginEnd = dp(4) }
+            setOnClickListener { adhkarFontSp = (adhkarFontSp - 2f).coerceAtLeast(16f); renderTab(2) }
+        })
+        topBarCard.addView(Button(this).apply {
+            text = "📖"; isAllCaps = false; textSize = 13f; setTextColor(Color.WHITE)
+            background = gradientBg("#0369A1", "#075985", 10)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(34))
             setOnClickListener {
-                showFadlInTasbeeh = !showFadlInTasbeeh
-                fadlTv.visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
-                text = if (ar) (if (showFadlInTasbeeh) "فضل الذكر والدليل ▲" else "فضل الذكر والدليل ▼") else (if (showFadlInTasbeeh) "Virtue & Evidence ▲" else "Virtue & Evidence ▼")
+                val titles = list.map { if (ar) "${it.titleAr} (${it.target})" else "${it.titleEn} (${it.target})" }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(if (ar) curMeta.arTitle else curMeta.enTitle)
+                    .setItems(titles) { _, which ->
+                        if (adhkarCategory == 0) store.selectedTasbeehIndex = which else adhkarCatIdx = which
+                        tasbeehSessionCount = 0
+                        renderTab(2)
+                    }.setNegativeButton(s("cancel"), null).show()
             }
-        }
-        dhikrCard.addView(fadlToggle); dhikrCard.addView(fadlTv)
-        col.addView(dhikrCard)
+        })
+        col.addView(topBarCard)
 
-        // 3. Diagonal Curved 3D Pearl Bead Tasbeeh + Auto-Advance for Fixed Adhkar!
+        // 2. LARGE Spacious Reading Card (like the right phone in the screenshot!)
+        val readCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val cBg = if (store.isDarkMode) "#111C30" else "#FFFDF7"
+            background = gradientBg(cBg, cBg, 20).apply {
+                setStroke(dp(1), Color.parseColor(if (store.isDarkMode) "#334155" else "#E2E8F0"))
+            }
+            setPadding(dp(18), dp(22), dp(18), dp(18))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        readCard.addView(TextView(this).apply {
+            text = if (ar) item.textAr else item.textEn
+            textSize = adhkarFontSp
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(if (store.isDarkMode) Color.parseColor("#F8FAFC") else Color.parseColor("#0F172A"))
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(8).toFloat(), 1.25f)
+            setPadding(0, dp(6), 0, dp(14))
+        })
+
+        // Evidence / Fadl box (toggled by "إظهار الدليل")
+        val fadlTv = TextView(this).apply {
+            text = "✨ " + (if (ar) item.fadlAr else item.fadlEn)
+            textSize = 13f; setTextColor(if (store.isDarkMode) Color.parseColor("#A7F3D0") else Color.parseColor("#047857"))
+            gravity = Gravity.CENTER
+            background = gradientBg(if (store.isDarkMode) "#1E293B" else "#ECFDF5", if (store.isDarkMode) "#1E293B" else "#ECFDF5", 12)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+        }
+        readCard.addView(fadlTv)
+
+        // Action Bar right below text (Show Dalil + Listen + Previous + Next)
+        val actStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun addAct(lbl: String, onClick: () -> Unit) {
+            actStrip.addView(Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setTextColor(Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }
+                setOnClickListener { onClick() }
+            })
+        }
+        addAct(if (ar) "ℹ️ الدليل" else "ℹ️ Dalil") {
+            showFadlInTasbeeh = !showFadlInTasbeeh
+            fadlTv.visibility = if (showFadlInTasbeeh) View.VISIBLE else View.GONE
+        }
+        addAct(if (ar) "🔊 استماع" else "🔊 Listen") {
+            speakTasbeeh(if (ar) item.textAr else item.textEn)
+        }
+        addAct(if (ar) "↩️ السابق" else "↩️ Prev") {
+            val prev = if (selIdx > 0) selIdx - 1 else list.lastIndex
+            if (adhkarCategory == 0) store.selectedTasbeehIndex = prev else adhkarCatIdx = prev
+            tasbeehSessionCount = 0
+            renderTab(2)
+        }
+        addAct(if (ar) "التالي ◀" else "Next ▶") {
+            val nxt = (selIdx + 1) % list.size
+            if (adhkarCategory == 0) store.selectedTasbeehIndex = nxt else adhkarCatIdx = nxt
+            tasbeehSessionCount = 0
+            renderTab(2)
+        }
+        readCard.addView(actStrip)
+        col.addView(readCard)
+
+        // 3. Stats Row (Total Adhkar X/N & Repetitions Count) + ORIGINAL Falling-Bead Tasbeeh!
         val beadCard = makeCard()
+        val statsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), dp(6))
+        }
+        val totalAdhkarTv = TextView(this).apply {
+            text = if (ar) "إجمالي الأذكار: ${selIdx + 1} / ${list.size}" else "Adhkar: ${selIdx + 1} / ${list.size}"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
         val countTv = TextView(this).apply {
-            text = "$tasbeehSessionCount / ${item.target}"
-            textSize = 36f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); gravity = Gravity.CENTER
+            text = if (ar) "التكرار: $tasbeehSessionCount / ${item.target}" else "Count: $tasbeehSessionCount / ${item.target}"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
         }
-        val totalTv = TextView(this).apply {
-            text = if (ar) "إجمالي تسبيحاتك: ${store.totalTasbeehCount}  •  اضغط على السبحة لتنزيل حبة" else "Total: ${store.totalTasbeehCount}  •  Tap beads to slide one"
-            textSize = 11.5f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(6))
-        }
+        statsRow.addView(totalAdhkarTv); statsRow.addView(countTv)
+        beadCard.addView(statsRow)
 
+        // Keep ORIGINAL Falling-Bead Tasbeeh View!
         val beadView = BeadTasbeehView(this).apply {
             beadTheme = store.selectedBeadTheme
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(168))
             onBeadTapped = {
                 tasbeehSessionCount++
                 store.totalTasbeehCount = store.totalTasbeehCount + 1
-                countTv.text = "$tasbeehSessionCount / ${item.target}"
-                totalTv.text = if (ar) "إجمالي تسبيحاتك: ${store.totalTasbeehCount}" else "Total: ${store.totalTasbeehCount}"
+                countTv.text = if (ar) "التكرار: $tasbeehSessionCount / ${item.target}" else "Count: $tasbeehSessionCount / ${item.target}"
                 if (tasbeehSessionCount >= item.target) {
                     vibrateDhikr(true)
                     if (adhkarCategory > 0 && selIdx < list.lastIndex) {
@@ -2119,7 +2241,7 @@ class MainActivity : AppCompatActivity() {
                         if (adhkarCategory == 0) tasbeehSessionCount = 0
                         Toast.makeText(
                             this@MainActivity,
-                            if (ar) "ما شاء الله! أتممت الذكر بنجاح" else "MashaAllah! Completed!",
+                            if (ar) "ما شاء الله! أتممت الأذكار بنجاح" else "MashaAllah! Completed!",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -2128,36 +2250,22 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        beadCard.addView(beadView)
 
-        val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(2)) }
-        val btnReset = Button(this).apply {
-            text = if (ar) "↻ إعادة" else "↻ Reset"
-            isAllCaps = false; textSize = 13f
-            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 12); setTextColor(Color.parseColor(btnNeutralFg()))
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) }
-            setOnClickListener { tasbeehSessionCount = 0; countTv.text = "0 / ${item.target}" }
+        // Bead theme pills + Reset counter
+        val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+        val themeLabels = if (ar) listOf("⚪ لؤلؤي", "🔵 سماوي", "🟢 زمردي", "🟡 ذهبي") else listOf("⚪ Pearl", "🔵 Blue", "🟢 Green", "🟡 Gold")
+        themeLabels.forEachIndexed { tIdx, lbl ->
+            val sel = (store.selectedBeadTheme == tIdx)
+            themeRow.addView(Button(this).apply {
+                text = lbl; isAllCaps = false; textSize = 11f
+                background = if (sel) gradientBg("#0284C7", "#0369A1", 10) else gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
+                setTextColor(if (sel) Color.WHITE else Color.parseColor(btnNeutralFg()))
+                layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                setOnClickListener { store.selectedBeadTheme = tIdx; renderTab(2) }
+            })
         }
-        val btnListen = Button(this).apply {
-            text = if (ar) "🔊 استماع" else "🔊 Listen"
-            isAllCaps = false; textSize = 13f
-            background = gradientBg("#0284C7", "#0369A1", 12); setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) }
-            setOnClickListener { speakTasbeeh(if (ar) item.textAr else item.textEn) }
-        }
-        val btnNextDhikr = Button(this).apply {
-            text = if (ar) "التالي ◀" else "Next ▶"
-            isAllCaps = false; textSize = 13f
-            background = gradientBg("#059669", "#10B981", 12); setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
-            setOnClickListener {
-                val nxt = (selIdx + 1) % list.size
-                if (adhkarCategory == 0) store.selectedTasbeehIndex = nxt else adhkarCatIdx = nxt
-                tasbeehSessionCount = 0
-                renderTab(2)
-            }
-        }
-        actionRow.addView(btnReset); actionRow.addView(btnListen); actionRow.addView(btnNextDhikr)
-        beadCard.addView(beadView); beadCard.addView(countTv); beadCard.addView(totalTv); beadCard.addView(actionRow)
+        beadCard.addView(themeRow)
         col.addView(beadCard)
 
         scroll.addView(col)
