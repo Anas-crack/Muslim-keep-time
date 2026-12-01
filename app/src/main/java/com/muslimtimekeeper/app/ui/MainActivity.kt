@@ -271,7 +271,11 @@ class MainActivity : AppCompatActivity() {
         intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
     ).apply { cornerRadius = dp(radius).toFloat() }
 
-    private fun requireParentPin(onSuccess: () -> Unit, onCancel: (() -> Unit)? = null) {
+    private fun requireParentPin(onSuccess: () -> Unit) {
+        requireParentPinWithCancel(onCancel = null, onSuccess = onSuccess)
+    }
+
+    private fun requireParentPinWithCancel(onCancel: (() -> Unit)?, onSuccess: () -> Unit) {
         if (parentUnlocked) { onSuccess(); return }
         val input = EditText(this).apply {
             hint = s("auth_msg")
@@ -305,12 +309,10 @@ class MainActivity : AppCompatActivity() {
         sw.setOnClickListener {
             val want = sw.isChecked
             sw.isChecked = getVal()
-            requireParentPin(
+            requireParentPinWithCancel(
+                onCancel = { sw.isChecked = getVal() },
                 onSuccess = {
                     applyVal(want)
-                    sw.isChecked = getVal()
-                },
-                onCancel = {
                     sw.isChecked = getVal()
                 }
             )
