@@ -53,6 +53,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.muslimtimekeeper.app.R
 import com.muslimtimekeeper.app.core.AdhkarData
+import com.muslimtimekeeper.app.core.MuslimAiEngine
 import com.muslimtimekeeper.app.core.AppRule
 import com.muslimtimekeeper.app.core.PrayerCalculator
 import com.muslimtimekeeper.app.core.PrefsStore
@@ -410,6 +411,110 @@ class MainActivity : AppCompatActivity() {
         sky.locationLabel = "📍 ${store.cityName}"
     }
 
+    private fun openMuslimAiDialog() {
+        val ar = store.isArabic
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+
+        // Quick suggestion chips
+        val chipsScroll = HorizontalScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val quickQs = if (ar) listOf(
+            "ما صحة حديث اطلبوا العلم ولو في الصين؟",
+            "حكم صلاة الوتر",
+            "فضل الصلاة على النبي",
+            "نواقض الوضوء",
+            "النظافة من الإيمان",
+            "أدعية المذاكرة"
+        ) else listOf("Pillars of Islam", "Witr prayer", "Salawat virtue", "Wudu steps")
+
+        val chatScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(300)).apply { bottomMargin = dp(8) }
+        }
+        val chatCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        chatScroll.addView(chatCol)
+
+        fun addBubble(sender: String, body: String, isUser: Boolean) {
+            val bubble = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = if (isUser) gradientBg("#0284C7", "#0369A1", 14) else gradientBg("#1E293B", "#0F172A", 14)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                    if (isUser) marginStart = dp(28) else marginEnd = dp(18)
+                }
+            }
+            bubble.addView(TextView(this).apply {
+                text = sender; textSize = 11f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (isUser) Color.parseColor("#E0F2FE") else Color.parseColor("#34D399"))
+            })
+            bubble.addView(TextView(this).apply {
+                text = body; textSize = 13.5f; setTextColor(Color.WHITE)
+                setLineSpacing(dp(3).toFloat(), 1.12f)
+            })
+            chatCol.addView(bubble)
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+
+        addBubble(
+            if (ar) "🤖 مسلم AI" else "🤖 Muslim AI",
+            if (ar) "السلام عليكم! أنا «مسلم AI» — اسألني أي سؤال ديني أو تحقق من دليل وصحة الأحاديث المشهورة."
+            else "Assalamu Alaikum! I am Muslim AI. Ask me any Islamic question or verify famous Hadiths.",
+            isUser = false
+        )
+
+        val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val qInput = EditText(this).apply {
+            hint = if (ar) "اكتب سؤالك أو الحديث هنا..." else "Type your question..."
+            textSize = 13.5f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        }
+        fun sendQ(q: String) {
+            val clean = q.trim()
+            if (clean.isEmpty()) return
+            addBubble(if (ar) "👤 أنت" else "👤 You", clean, isUser = true)
+            val ans = MuslimAiEngine.answer(clean, ar)
+            addBubble(if (ar) "🤖 مسلم AI" else "🤖 Muslim AI", ans, isUser = false)
+            qInput.text.clear()
+        }
+        val sendBtn = Button(this).apply {
+            text = if (ar) "إرسال" else "Ask"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40))
+            setOnClickListener { sendQ(qInput.text.toString()) }
+        }
+        inputRow.addView(qInput); inputRow.addView(sendBtn)
+
+        for (sq in quickQs) {
+            chipsRow.addView(TextView(this).apply {
+                text = sq; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#334155", "#475569", 12)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+                setOnClickListener { sendQ(sq) }
+            })
+        }
+        chipsScroll.addView(chipsRow)
+
+        box.addView(chipsScroll)
+        box.addView(chatScroll)
+        box.addView(inputRow)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (ar) "🤖 مسلم AI — المساعد الديني والحديثي" else "🤖 Muslim AI Assistant")
+            .setView(box)
+            .setPositiveButton(if (ar) "إغلاق" else "Close", null)
+            .show()
+    }
+
     private fun buildShell() {
         window.decorView.layoutDirection = if (Strings.isRtl(store.appLanguage)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         window.statusBarColor = bgBar()
@@ -719,6 +824,12 @@ class MainActivity : AppCompatActivity() {
             heroFrame.addView(heroDecor)
         }
         col.addView(heroFrame)
+        col.addView(makeBtn(
+            if (store.isArabic) "🤖 اسأل مسلم AI (أسئلة دينية والتحقق من الأحاديث)" else "🤖 Ask Muslim AI (Islamic Q&A & Hadith Check)",
+            "#0F766E", "#0284C7"
+        ) { openMuslimAiDialog() }.apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(12) }
+        })
 
         // 2. Daily Screen Time Progress Card (Clean modern style)
         val progCard = makeCard()
@@ -2116,6 +2227,9 @@ class MainActivity : AppCompatActivity() {
                 text = if (ar) "اختر قسم الأذكار للبدء بالقراءة بخط كبير وواضح مع السبحة" else "Choose an Adhkar category to start reading with beads"
                 textSize = 12f; setTextColor(Color.parseColor("#BAE6FD")); gravity = Gravity.CENTER
             })
+            heroCard.addView(makeBtn(if (ar) "🤖 اسأل مسلم AI عن أي دليل أو حديث" else "🤖 Ask Muslim AI about any Hadith", "#059669", "#10B981") {
+                openMuslimAiDialog()
+            }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(8) }; textSize = 12.5f })
             col.addView(heroCard)
 
             // 3-column visual category cards grid
@@ -2432,12 +2546,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         val daysHeader = TextView(this).apply {
-            text = if (ar) "📅 أيام المهمة (حتى 4 أيام): ${selectedDays.size} / 4" else "📅 Task Days (max 4): ${selectedDays.size} / 4"
+            text = if (ar) "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7" else "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7"
             textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
             setPadding(0, dp(10), 0, dp(6))
         }
         fun refreshDayCount() {
-            daysHeader.text = if (ar) "📅 أيام المهمة (حتى 4 أيام): ${selectedDays.size} / 4" else "📅 Task Days (max 4): ${selectedDays.size} / 4"
+            daysHeader.text = if (ar) "📅 أيام المهمة (متاح حتى كل أيام الأسبوع): ${selectedDays.size} / 7" else "📅 Task Days (up to all 7 days): ${selectedDays.size} / 7"
         }
         fun makeDayChip(dow: Int): TextView {
             val isSel = dow in selectedDays
@@ -2455,10 +2569,7 @@ class MainActivity : AppCompatActivity() {
                         background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10)
                         setTextColor(Color.parseColor(btnNeutralFg()))
                     } else {
-                        if (selectedDays.size >= 4) {
-                            Toast.makeText(this@MainActivity, if (ar) "الحد الأقصى 4 أيام لكل مهمة" else "Max 4 days per task", Toast.LENGTH_SHORT).show()
-                            return@setOnClickListener
-                        }
+
                         selectedDays.add(dow)
                         background = gradientBg("#059669", "#10B981", 10)
                         setTextColor(Color.WHITE)
@@ -2472,7 +2583,22 @@ class MainActivity : AppCompatActivity() {
         for (i in 0..3) row1.addView(makeDayChip(allDays[i]))
         for (i in 4..6) row2.addView(makeDayChip(allDays[i]))
 
-        dlgBox.addView(titleIn); dlgBox.addView(timeRow); dlgBox.addView(daysHeader); dlgBox.addView(row1); dlgBox.addView(row2)
+        val allWeekBtn = Button(this).apply {
+            text = if (ar) "✅ تحديد كل أيام الأسبوع (7 أيام)" else "✅ Select All 7 Days"
+            isAllCaps = false; textSize = 11.5f
+            setOnClickListener {
+                selectedDays.clear(); selectedDays.addAll(allDays)
+                for (r in listOf(row1, row2)) {
+                    for (ci in 0 until r.childCount) {
+                        val v = r.getChildAt(ci) as? TextView ?: continue
+                        v.background = gradientBg("#059669", "#10B981", 10)
+                        v.setTextColor(Color.WHITE)
+                    }
+                }
+                refreshDayCount()
+            }
+        }
+        dlgBox.addView(titleIn); dlgBox.addView(timeRow); dlgBox.addView(daysHeader); dlgBox.addView(row1); dlgBox.addView(row2); dlgBox.addView(allWeekBtn)
 
         val dlg = AlertDialog.Builder(this)
             .setTitle(if (existing == null) (if (ar) "➕ إضافة مهمة جديدة" else "➕ New Task") else (if (ar) "✏️ تعديل المهمة" else "✏️ Edit Task"))
@@ -2570,10 +2696,10 @@ class MainActivity : AppCompatActivity() {
         // 1A. Live Task Progress Bar (0%..100%) + 7-Day Completion Vertical Column Chart!
         val dayItemsForPct = store.getScheduleItems().filter { it.days.isEmpty() || selectedScheduleDay in it.days }
         val pctScopeKey = if (selectedScheduleDay == todayDow) today else "${today}_dow_$selectedScheduleDay"
-        val prayerKeys5 = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
-        val donePrayersCount = prayerKeys5.count { store.getPrayerTaskStatus(pctScopeKey, it) == "done" }
+        val prayerKeys6 = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Salawat100")
+        val donePrayersCount = prayerKeys6.count { store.getPrayerTaskStatus(pctScopeKey, it) == "done" }
         val doneCustomCount = dayItemsForPct.count { it.statusDate == today && it.statusState == "done" }
-        val totalDayTasks = 5 + dayItemsForPct.size
+        val totalDayTasks = 6 + dayItemsForPct.size
         val doneDayTasks = donePrayersCount + doneCustomCount
         val dayPct = if (totalDayTasks > 0) (doneDayTasks * 100) / totalDayTasks else 0
         if (selectedScheduleDay == todayDow) {
@@ -2746,6 +2872,74 @@ class MainActivity : AppCompatActivity() {
             pRow.addView(btnPDone); pRow.addView(btnPMiss)
             fixedPrayersCard.addView(pRow)
         }
+        // Fixed 6th Daily Worship Task: Daily 100x Salawat on the Prophet ﷺ!
+        val salStatus = store.getPrayerTaskStatus(statusScopeKey, "Salawat100")
+        val salDone = (salStatus == "done")
+        val salMissed = (salStatus == "missed")
+        val salRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = gradientBg(if (store.isDarkMode) "#33064E3B" else "#33A7F3D0", if (store.isDarkMode) "#33064E3B" else "#33A7F3D0", 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) }
+        }
+        val salInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                adhkarCategory = 7; adhkarCatIdx = 0; tasbeehSessionCount = 0; adhkarMenuOpen = false
+                renderTab(2)
+            }
+        }
+        salInfo.addView(TextView(this).apply {
+            text = when {
+                salDone -> "✅ " + (if (ar) "ورد الصلاة على النبي ﷺ (100 مرة)" else "Daily Salawat Wird (100x)")
+                salMissed -> "❌ " + (if (ar) "ورد الصلاة على النبي ﷺ (100 مرة)" else "Daily Salawat Wird (100x)")
+                else -> "💚 " + (if (ar) "ورد الصلاة على النبي ﷺ (100 مرة)" else "Daily Salawat Wird (100x)")
+            }
+            if (salDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            textSize = 14f; setTypeface(null, Typeface.BOLD)
+            setTextColor(when {
+                salDone -> Color.parseColor("#10B981")
+                salMissed -> Color.parseColor("#EF4444")
+                else -> textPrimary()
+            })
+        })
+        salInfo.addView(TextView(this).apply {
+            text = if (ar) "📿 ثابت يومياً • اضغط هنا لفتح السبحة والعدّ" else "📿 Daily fixed wird • Tap to open counter"
+            textSize = 11f; setTextColor(accentCol())
+        })
+        salRow.addView(salInfo)
+        salRow.addView(TextView(this).apply {
+            text = "✓"; gravity = Gravity.CENTER; textSize = 17f; setTypeface(null, Typeface.BOLD)
+            background = if (salDone) gradientBg("#059669", "#10B981", 9) else gradientBg(btnNeutralBg(), btnNeutralBg(), 9)
+            setTextColor(if (salDone) Color.WHITE else Color.parseColor("#10B981"))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(5) }
+            setOnClickListener {
+                if (salDone) {
+                    Toast.makeText(this@MainActivity, if (ar) "تم إنجاز ورد اليوم وإقفاله ✓" else "Completed & locked ✓", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                store.setPrayerTaskStatus(statusScopeKey, "Salawat100", "done")
+                vibrateDhikr(true)
+                renderTab(3)
+            }
+        })
+        salRow.addView(TextView(this).apply {
+            text = "✕"; gravity = Gravity.CENTER; textSize = 16f; setTypeface(null, Typeface.BOLD)
+            background = if (salMissed) gradientBg("#DC2626", "#EF4444", 9) else gradientBg(btnNeutralBg(), btnNeutralBg(), 9)
+            setTextColor(if (salMissed) Color.WHITE else Color.parseColor("#EF4444"))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            setOnClickListener {
+                if (salDone) {
+                    Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام الورد ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                store.setPrayerTaskStatus(statusScopeKey, "Salawat100", if (salMissed) "" else "missed")
+                vibrateDhikr(false)
+                renderTab(3)
+            }
+        })
+        fixedPrayersCard.addView(salRow)
         col.addView(fixedPrayersCard)
 
         val dayItems = store.getScheduleItems().filter { it.days.isEmpty() || selectedScheduleDay in it.days }
