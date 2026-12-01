@@ -271,25 +271,50 @@ class MainActivity : AppCompatActivity() {
         intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
     ).apply { cornerRadius = dp(radius).toFloat() }
 
-    private fun requireParentPin(onSuccess: () -> Unit) {
+    private fun requireParentPin(onSuccess: () -> Unit, onCancel: (() -> Unit)? = null) {
         if (parentUnlocked) { onSuccess(); return }
         val input = EditText(this).apply {
             hint = s("auth_msg")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        AlertDialog.Builder(this)
+        var handled = false
+        val dlg = AlertDialog.Builder(this)
             .setTitle(s("auth_title"))
             .setMessage(s("auth_msg"))
             .setView(input)
             .setPositiveButton(s("save")) { _, _ ->
+                handled = true
                 if (store.verifyPin(input.text.toString())) {
                     parentUnlocked = true; updateLockChip(); onSuccess()
                 } else {
                     Toast.makeText(this, s("wrong_pin"), Toast.LENGTH_SHORT).show()
+                    onCancel?.invoke()
                 }
             }
-            .setNegativeButton(s("cancel"), null)
-            .show()
+            .setNegativeButton(s("cancel")) { _, _ ->
+                handled = true
+                onCancel?.invoke()
+            }
+            .create()
+        dlg.setOnDismissListener { if (!handled) onCancel?.invoke() }
+        dlg.show()
+    }
+
+    private fun bindProtectedSwitch(sw: Switch, getVal: () -> Boolean, applyVal: (Boolean) -> Unit) {
+        sw.isChecked = getVal()
+        sw.setOnClickListener {
+            val want = sw.isChecked
+            sw.isChecked = getVal()
+            requireParentPin(
+                onSuccess = {
+                    applyVal(want)
+                    sw.isChecked = getVal()
+                },
+                onCancel = {
+                    sw.isChecked = getVal()
+                }
+            )
+        }
     }
 
     private fun updateLockChip() {
@@ -424,6 +449,7 @@ class MainActivity : AppCompatActivity() {
         }
         val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val quickQs = if (ar) listOf(
+            "من أول من أسلم من النساء؟",
             "ما صحة حديث اطلبوا العلم ولو في الصين؟",
             "حكم صلاة الوتر",
             "فضل الصلاة على النبي",
@@ -480,9 +506,20 @@ class MainActivity : AppCompatActivity() {
             val clean = q.trim()
             if (clean.isEmpty()) return
             addBubble(if (ar) "👤 أنت" else "👤 You", clean, isUser = true)
-            val ans = MuslimAiEngine.answer(clean, ar)
-            addBubble(if (ar) "🤖 مسلم AI" else "🤖 Muslim AI", ans, isUser = false)
             qInput.text.clear()
+            val loadingTv = TextView(this).apply {
+                text = if (ar) "⏳ جاري البحث على الإنترنت عن الإجابة والدليل..." else "⏳ Searching online for verified answer..."
+                textSize = 13f; setTextColor(Color.parseColor("#38BDF8")); setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            chatCol.addView(loadingTv)
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+            Thread {
+                val ans = MuslimAiEngine.answerOnline(clean, ar)
+                uiHandler.post {
+                    chatCol.removeView(loadingTv)
+                    addBubble(if (ar) "🤖 مسلم AI" else "🤖 Muslim AI", ans, isUser = false)
+                }
+            }.start()
         }
         val sendBtn = Button(this).apply {
             text = if (ar) "إرسال" else "Ask"
@@ -835,19 +872,16 @@ class MainActivity : AppCompatActivity() {
         val progCard = makeCard()
         val swDailyTimer = Switch(this).apply {
             text = if (store.isArabic) "⏱️ تفعيل مؤقت الوقت اليومي (اختياري للكبار)" else "⏱️ Enable Daily Phone Timer (Optional)"
-            isChecked = store.dailyTimerEnabled
             setTextColor(textPrimary())
             setPadding(0, 0, 0, dp(8))
-            setOnCheckedChangeListener { _, checked ->
-                requireParentPin {
-                    store.dailyTimerEnabled = checked
-                    if (!checked) {
-                        store.isPhoneLockedToday = false
-                        store.lockReason = ""
-                    }
-                    renderTab(0)
-                }
+        }
+        bindProtectedSwitch(swDailyTimer, { store.dailyTimerEnabled }) { checked ->
+            store.dailyTimerEnabled = checked
+            if (!checked) {
+                store.isPhoneLockedToday = false
+                store.lockReason = ""
             }
+            renderTab(0)
         }
         progCard.addView(swDailyTimer)
         val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -889,11 +923,10 @@ class MainActivity : AppCompatActivity() {
         val bedCard = makeCard(if (store.isArabic) "🌙 وضع النوم التلقائي (Bedtime Lock)" else "🌙 Bedtime Lock (Auto Sleep)", "#818CF8")
         val swBed = Switch(this).apply {
             text = if (store.isArabic) "قفل الهاتف تلقائياً وقت النوم (المكالمات الطارئة متاحة)" else "Auto-lock phone during bedtime (Emergency calls allowed)"
-            isChecked = store.bedtimeEnabled
             setTextColor(textPrimary())
-            setOnCheckedChangeListener { _, checked ->
-                requireParentPin { store.bedtimeEnabled = checked; renderTab(0) }
-            }
+        }
+        bindProtectedSwitch(swBed, { store.bedtimeEnabled }) { checked ->
+            store.bedtimeEnabled = checked; renderTab(0)
         }
         bedCard.addView(swBed)
 
@@ -951,15 +984,58 @@ class MainActivity : AppCompatActivity() {
         bedCard.addView(swSleepAdhkar)
         col.addView(bedCard)
 
-        // 4. Weekly Report Quick Card
-        val repCard = makeCard(if (store.isArabic) "📊 التقرير الأسبوعي السريع" else "📊 Quick Weekly Report", "#10B981")
+        // 4. Daily & Weekly Usage Reports Card (with Auto-Weekly Reset + Manual Reset!)
+        val repCard = makeCard(if (store.isArabic) "📊 تقارير الاستهلاك (اليومي والأسبوعي)" else "📊 Daily & Weekly Usage Reports", "#10B981")
         repCard.addView(TextView(this).apply {
-            text = if (store.isArabic) "اعرض أكثر التطبيقات استهلاكاً للوقت والإنترنت هذا الأسبوع مع مقارنة بالأسبوع السابق." else "View top apps by screen time and internet usage this week vs. last week."
+            text = if (store.isArabic) "تابع استهلاكك اليومي والأسبوعي للتطبيقات والإنترنت (يتجدد التقرير الأسبوعي تلقائياً كل أسبوع، ويمكنك التصفير في أي وقت)."
+            else "Track daily & weekly app and data usage (weekly report auto-resets each week; manual reset anytime)."
             textSize = 12.5f; setTextColor(textMuted())
         })
-        repCard.addView(makeBtn(if (store.isArabic) "📈 فتح التقرير الأسبوعي" else "📈 Open Weekly Report", "#059669", "#10B981") {
-            showWeeklyReportDialog()
+        val repBtnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
+        repBtnRow.addView(Button(this).apply {
+            text = if (store.isArabic) "📅 التقرير اليومي" else "📅 Daily Report"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) }
+            setOnClickListener { showDailyReportDialog() }
         })
+        repBtnRow.addView(Button(this).apply {
+            text = if (store.isArabic) "📈 التقرير الأسبوعي" else "📈 Weekly Report"
+            isAllCaps = false; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) }
+            setOnClickListener { showWeeklyReportDialog() }
+        })
+        repCard.addView(repBtnRow)
+
+        val resetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }
+        resetRow.addView(Button(this).apply {
+            text = if (store.isArabic) "🔄 تصفير اليوم" else "🔄 Reset Today"
+            isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD)
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 10); setTextColor(Color.parseColor(btnNeutralFg()))
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(5) }
+            setOnClickListener {
+                requireParentPin({
+                    store.resetTodayUsageOnly()
+                    Toast.makeText(this@MainActivity, if (store.isArabic) "✅ تم تصفير استهلاك اليوم والبدء من جديد" else "✅ Today's usage reset", Toast.LENGTH_SHORT).show()
+                    renderTab(0)
+                })
+            }
+        })
+        resetRow.addView(Button(this).apply {
+            text = if (store.isArabic) "🗑️ تصفير الأسبوع" else "🗑️ Reset Week"
+            isAllCaps = false; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#B91C1C", "#DC2626", 10)
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(5) }
+            setOnClickListener {
+                requireParentPin({
+                    store.resetWeeklyUsage()
+                    Toast.makeText(this@MainActivity, if (store.isArabic) "✅ تم تصفير التقرير الأسبوعي بالكامل" else "✅ Weekly report reset", Toast.LENGTH_SHORT).show()
+                    renderTab(0)
+                })
+            }
+        })
+        repCard.addView(resetRow)
         col.addView(repCard)
 
         // 3. Quick Reset Card
@@ -970,6 +1046,73 @@ class MainActivity : AppCompatActivity() {
         updateLiveTimerUi()
         scroll.addView(col)
         return scroll
+    }
+
+    private fun showDailyReportDialog() {
+        val ar = store.isArabic
+        val now = System.currentTimeMillis()
+        val startOfDay = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val fromMs = maxOf(startOfDay, store.dailyResetMillis)
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+
+        val appMap = mutableMapOf<String, Long>()
+        var totalMs = 0L
+        try {
+            val agg = usm.queryAndAggregateUsageStats(fromMs, now) ?: emptyMap()
+            for ((pkg, u) in agg) {
+                if (u.totalTimeInForeground > 15_000L && pkg != packageName) {
+                    appMap[pkg] = u.totalTimeInForeground
+                    totalMs += u.totalTimeInForeground
+                }
+            }
+        } catch (_: Exception) { }
+
+        val topApps = appMap.entries.sortedByDescending { it.value }.take(8)
+        val phoneMin = maxOf(store.phoneSecondsUsedToday / 60, (totalMs / 60_000L).toInt())
+        val dataMb = store.dataUsedTodayBytes / (1024.0 * 1024.0)
+        val taskPct = store.getTaskDayPct(store.todayStr())
+
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        col.addView(TextView(this).apply {
+            text = if (ar) "⏱️ وقت الشاشة اليوم: ${phoneMin / 60} س ${phoneMin % 60} د\n📶 استهلاك الإنترنت اليوم: ${String.format(Locale.US, "%.1f", dataMb)} MB\n✅ إنجاز مهام الجدول اليوم: $taskPct%"
+            else "⏱️ Screen Time Today: ${phoneMin / 60}h ${phoneMin % 60}m\n📶 Data Today: ${String.format(Locale.US, "%.1f", dataMb)} MB\n✅ Tasks Completed: $taskPct%"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            setPadding(0, 0, 0, dp(10))
+        })
+
+        col.addView(TextView(this).apply {
+            text = if (ar) "📱 أكثر التطبيقات استخداماً اليوم:" else "📱 Top Apps Used Today:"
+            textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, 0, 0, dp(6))
+        })
+        if (topApps.isEmpty()) {
+            col.addView(TextView(this).apply {
+                text = if (ar) "لا يوجد استهلاك مسجّل حتى الآن اليوم." else "No app usage recorded yet today."
+                textSize = 13f; setTextColor(textMuted())
+            })
+        } else {
+            val pm = packageManager
+            for ((pkg, ms) in topApps) {
+                val appName = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg.substringAfterLast('.') }
+                val mins = (ms / 60_000L).toInt()
+                col.addView(TextView(this).apply {
+                    text = "• $appName — ${if (ar) "$mins دقيقة" else "$mins min"}"
+                    textSize = 13f; setTextColor(textPrimary()); setPadding(0, dp(3), 0, dp(3))
+                })
+            }
+        }
+        scroll.addView(col)
+        AlertDialog.Builder(this)
+            .setTitle(if (ar) "📅 تقرير الاستهلاك اليومي" else "📅 Daily Usage Report")
+            .setView(scroll)
+            .setPositiveButton(if (ar) "إغلاق" else "Close", null)
+            .setNeutralButton(if (ar) "🔄 تصفير اليوم" else "🔄 Reset Today") { _, _ ->
+                requireParentPin({ store.resetTodayUsageOnly(); renderTab(0) })
+            }
+            .show()
     }
 
     private fun showWeeklyReportDialog() {
@@ -983,7 +1126,9 @@ class MainActivity : AppCompatActivity() {
         var thisWeekMs = 0L
         var prevWeekMs = 0L
         try {
-            val curStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 7L * dayMs, now) ?: emptyList()
+            store.ensureCurrentWeek()
+            val wkFrom = maxOf(now - 7L * dayMs, store.weeklyResetMillis)
+            val curStats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, wkFrom, now) ?: emptyList()
             for (u in curStats) {
                 if (u.totalTimeInForeground > 0L && u.packageName != packageName) {
                     thisWeekMap[u.packageName] = (thisWeekMap[u.packageName] ?: 0L) + u.totalTimeInForeground
@@ -1331,19 +1476,17 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val swAdhan = Switch(this).apply { text = s("adhan_sw"); isChecked = store.adhanAudioEnabled; setTextColor(textPrimary()); setOnCheckedChangeListener { _, c -> requireParentPin { store.adhanAudioEnabled = c } } }
+        val swAdhan = Switch(this).apply { text = s("adhan_sw"); setTextColor(textPrimary()) }; bindProtectedSwitch(swAdhan, { store.adhanAudioEnabled }) { store.adhanAudioEnabled = it }
         val swSilent = Switch(this).apply {
             text = if (store.isArabic) "🔇 وضع الصمت التلقائي للمسجد (كتم الرنين وإعادته)" else "🔇 Mosque Auto-Silent (Mute & restore ringer)"
-            isChecked = store.mosqueAutoSilentEnabled
             setTextColor(textPrimary())
-            setOnCheckedChangeListener { _, c -> requireParentPin { store.mosqueAutoSilentEnabled = c } }
         }
+        bindProtectedSwitch(swSilent, { store.mosqueAutoSilentEnabled }) { store.mosqueAutoSilentEnabled = it }
         val swAdhkar = Switch(this).apply {
             text = if (store.isArabic) "📿 إلزام أذكار بعد الصلاة لفتح الموبايل" else "📿 Require Post-Prayer Adhkar to unlock phone"
-            isChecked = store.postPrayerAdhkarEnabled
             setTextColor(textPrimary())
-            setOnCheckedChangeListener { _, c -> requireParentPin { store.postPrayerAdhkarEnabled = c } }
         }
+        bindProtectedSwitch(swAdhkar, { store.postPrayerAdhkarEnabled }) { store.postPrayerAdhkarEnabled = it }
         ctrlCard.addView(swLock); ctrlCard.addView(swAdhan); ctrlCard.addView(swSilent); ctrlCard.addView(swAdhkar)
 
         ctrlCard.addView(TextView(this).apply { text = "\n${s("prayer_dur_label")} ${store.prayerDurationMinutes} ${s("minutes")}"; setTextColor(Color.parseColor("#10B981")); setTypeface(null, Typeface.BOLD) })
@@ -1371,10 +1514,9 @@ class MainActivity : AppCompatActivity() {
         // Iqama Settings (El-Hosary Audio + Delay after Adhan)
         val swIqama = Switch(this).apply {
             text = if (store.isArabic) "📢 تشغيل صوت الإقامة (الشيخ الحصري) وقفل الشاشة عند الإقامة" else "📢 Play Iqama Audio (El-Hosary) & Lock at Iqama"
-            isChecked = store.iqamaAudioEnabled
             setTextColor(textPrimary())
-            setOnCheckedChangeListener { _, c -> requireParentPin { store.iqamaAudioEnabled = c } }
         }
+        bindProtectedSwitch(swIqama, { store.iqamaAudioEnabled }) { store.iqamaAudioEnabled = it }
         ctrlCard.addView(swIqama)
         val nmCheck = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (!nmCheck.isNotificationPolicyAccessGranted) {
@@ -3165,21 +3307,18 @@ class MainActivity : AppCompatActivity() {
         val ctrlCard = makeCard(if (store.isArabic) "⚙️ التحكم في الباقة وقطع الإنترنت" else "⚙️ Quota Limit & Auto Cut-Off")
         val swQuota = Switch(this).apply {
             text = if (store.isArabic) "قطع الإنترنت تلقائياً عند انتهاء الجيجات (يتطلب موافقة الوالدين)" else "Block internet automatically when quota ends (Parent PIN)"
-            isChecked = store.dataLimitEnabled
             setTextColor(textPrimary())
-            setOnCheckedChangeListener { _, checked ->
-                requireParentPin {
-                    store.dataLimitEnabled = checked
-                    if (checked) {
-                        val prep = VpnService.prepare(this@MainActivity)
-                        if (prep != null) vpnLauncher.launch(prep)
-                    } else if (store.isInternetBlockedByQuota) {
-                        store.isInternetBlockedByQuota = false
-                        startService(Intent(this@MainActivity, SafeDnsVpnService::class.java).apply { action = if (store.webSafetyEnabled) "SAFE_DNS" else "STOP_VPN" })
-                    }
-                    run { manageSubTab = 1; renderTab(5) }
-                }
+        }
+        bindProtectedSwitch(swQuota, { store.dataLimitEnabled }) { checked ->
+            store.dataLimitEnabled = checked
+            if (checked) {
+                val prep = VpnService.prepare(this@MainActivity)
+                if (prep != null) vpnLauncher.launch(prep)
+            } else if (store.isInternetBlockedByQuota) {
+                store.isInternetBlockedByQuota = false
+                startService(Intent(this@MainActivity, SafeDnsVpnService::class.java).apply { action = if (store.webSafetyEnabled) "SAFE_DNS" else "STOP_VPN" })
             }
+            manageSubTab = 1; renderTab(5)
         }
         ctrlCard.addView(swQuota)
 
@@ -3302,7 +3441,7 @@ class MainActivity : AppCompatActivity() {
 
         // OTA Update Card
         val updCard = makeCard(if (store.isArabic) "🔄 تحديث التطبيق تلقائياً (OTA)" else "🔄 In-App Auto-Update (OTA)", "#0284C7")
-        val repoIn = EditText(this).apply { hint = "Anas-crack/Muslim-keep-time"; setTextColor(textPrimary()); setText(store.updateRepo) }
+        val repoIn = EditText(this).apply { hint = UpdateManager.DEFAULT_REPO; setTextColor(textPrimary()); setText(store.updateRepo.ifBlank { UpdateManager.DEFAULT_REPO }) }
         updCard.addView(repoIn)
         updCard.addView(TextView(this).apply { text = (if (store.isArabic) "الإصدار الحالي: v" else "Current Version: v") + UpdateManager.getCurrentVersionName(this@MainActivity); setTextColor(textMuted()); textSize = 12.5f })
         updCard.addView(makeBtn(if (store.isArabic) "🚀 التحقق من التحديثات وتنزيلها" else "🚀 Check & Install Update", "#0284C7", "#0369A1") {

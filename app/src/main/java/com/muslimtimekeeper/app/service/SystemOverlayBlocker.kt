@@ -137,7 +137,7 @@ class SystemOverlayBlocker(
         } catch (_: Exception) { }
     }
 
-    fun show(mode: String, reason: String, prayerEndMillis: Long = 0L) {
+    fun show(mode: String, reason: String, prayerEndMillis: Long = 0L, blockedPkg: String = "") {
         if (!canDrawOverlay()) return
         if (overlayView != null && currentMode == mode) return
         hide()
@@ -464,6 +464,30 @@ class SystemOverlayBlocker(
             }
             root.addView(btnCalls)
         } else if (mode == "APP_BLOCKED") {
+            if (blockedPkg.isNotEmpty() && store.canUseFiveMinGrace(blockedPkg)) {
+                val btnGrace = Button(context).apply {
+                    text = if (ar) "⏳ 5 دقائق احتياطي (لإنهاء ما تفعله — مرة واحدة اليوم)" else "⏳ +5 Min Emergency Grace (Once Today)"
+                    setBackgroundColor(Color.parseColor("#D97706"))
+                    setTextColor(Color.WHITE)
+                    isAllCaps = false
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = 12
+                    }
+                    setOnClickListener {
+                        if (store.grantFiveMinGrace(blockedPkg)) {
+                            Toast.makeText(
+                                context,
+                                if (ar) "⏳ تم منحك 5 دقائق احتياطي لإنهاء عملك بسرعة!" else "⏳ Granted 5 extra minutes!",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            hide()
+                        }
+                    }
+                }
+                root.addView(btnGrace)
+            }
             val btnHome = Button(context).apply {
                 text = Strings.get(ar, "go_home")
                 setBackgroundColor(Color.parseColor("#44334155"))

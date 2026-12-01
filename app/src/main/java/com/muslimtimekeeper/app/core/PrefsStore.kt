@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -13,7 +14,8 @@ data class AppRule(
     val displayName: String,
     val dailyLimitMinutes: Int = 60,
     var secondsUsedToday: Int = 0,
-    var reopenAttempts: Int = 0
+    var reopenAttempts: Int = 0,
+    var graceUsedDate: String = ""
 )
 
 data class ScheduleItem(
@@ -321,8 +323,8 @@ class PrefsStore(context: Context) {
         set(v) = prefs.edit().putLong("tz", java.lang.Double.doubleToRawLongBits(v)).apply()
 
     var updateRepo: String
-        get() = prefs.getString("update_repo", "Anas-crack/Muslim-keep-time") ?: "Anas-crack/Muslim-keep-time"
-        set(v) = prefs.edit().putString("update_repo", v).apply()
+        get() = (prefs.getString("update_repo", UpdateManager.DEFAULT_REPO) ?: "").ifBlank { UpdateManager.DEFAULT_REPO }
+        set(v) = prefs.edit().putString("update_repo", v.trim().ifBlank { UpdateManager.DEFAULT_REPO }).apply()
 
     var dataLimitEnabled: Boolean
         get() = prefs.getBoolean("data_limit_enabled", false)
@@ -405,5 +407,77 @@ class PrefsStore(context: Context) {
 
     fun getTaskDayPct(dateStr: String): Int {
         return prefs.getInt("task_pct_$dateStr", 0).coerceIn(0, 100)
+    }
+
+    var dailyResetMillis: Long
+        get() = prefs.getLong("daily_reset_ms", 0L)
+        set(v) = prefs.edit().putLong("daily_reset_ms", v).apply()
+
+    var weeklyResetMillis: Long
+        get() = prefs.getLong("weekly_reset_ms", 0L)
+        set(v) = prefs.edit().putLong("weekly_reset_ms", v).apply()
+
+    private fun currentIsoWeek(): String {
+        val c = Calendar.getInstance()
+        return "${c.get(Calendar.YEAR)}-W${c.get(Calendar.WEEK_OF_YEAR)}"
+    }
+
+    fun ensureCurrentWeek() {
+        val wk = currentIsoWeek()
+        val saved = prefs.getString("last_iso_week", "") ?: ""
+        if (saved != wk) {
+            val startOfWeekMs = Calendar.getInstance().apply {
+                set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            prefs.edit()
+                .putString("last_iso_week", wk)
+                .putString("daily_history_json", "{}")
+                .putLong("weekly_reset_ms", startOfWeekMs)
+                .apply()
+        }
+    }
+
+    fun resetTodayUsageOnly() {
+        val now = System.currentTimeMillis()
+        phoneSecondsUsedToday = 0
+        dataUsedTodayBytes = 0L
+        isPhoneLockedToday = false
+        lockReason = ""
+        dailyResetMillis = now
+        val rules = getAppRules()
+        for (r in rules) { r.secondsUsedToday = 0; r.reopenAttempts = 0; r.graceUsedDate = "" }
+        saveAppRules(rules)
+    }
+
+    fun resetWeeklyUsage() {
+        val now = System.currentTimeMillis()
+        prefs.edit()
+            .putString("daily_history_json", "{}")
+            .putString("last_iso_week", currentIsoWeek())
+            .putLong("weekly_reset_ms", now)
+            .apply()
+        resetTodayUsageOnly()
+    }
+
+    fun canUseFiveMinGrace(pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        val rule = getAppRules().firstOrNull { it.packageName.equals(pkg, ignoreCase = true) } ?: return false
+        return rule.graceUsedDate != todayStr()
+    }
+
+    fun grantFiveMinGrace(pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        val rules = getAppRules()
+        val rule = rules.firstOrNull { it.packageName.equals(pkg, ignoreCase = true) } ?: return false
+        if (rule.graceUsedDate == todayStr()) return false
+        rule.graceUsedDate = todayStr()
+        // Give 5 full extra minutes (300s) before blocking again
+        val limitSec = rule.dailyLimitMinutes * 60
+        rule.secondsUsedToday = maxOf(0, limitSec - 300)
+        rule.reopenAttempts = 0
+        saveAppRules(rules)
+        return true
     }
 }

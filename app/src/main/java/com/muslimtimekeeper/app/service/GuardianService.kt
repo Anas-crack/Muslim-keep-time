@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.media.AudioAttributes
 import android.app.PendingIntent
 import android.app.Service
@@ -421,7 +422,9 @@ class GuardianService : Service() {
 
     private fun isScreenOn(): Boolean {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        return pm.isInteractive
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        // Only count usage when screen is ON AND phone is UNLOCKED (never on lock screen or AOD!)
+        return pm.isInteractive && !km.isKeyguardLocked
     }
 
     private fun startOfTodayMillis(): Long {
@@ -461,9 +464,12 @@ class GuardianService : Service() {
             val rules = store.getAppRules()
             if (rules.isEmpty()) return
             val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val agg = usm.queryAndAggregateUsageStats(startOfTodayMillis(), System.currentTimeMillis()) ?: return
+            val windowStart = maxOf(startOfTodayMillis(), store.dailyResetMillis)
+            val agg = usm.queryAndAggregateUsageStats(windowStart, System.currentTimeMillis()) ?: return
+            val today = store.todayStr()
             var changed = false
             for (rule in rules) {
+                if (rule.graceUsedDate == today) continue // Preserve active 5-min grace countdown!
                 val stat = agg[rule.packageName] ?: continue
                 val realSec = (stat.totalTimeInForeground / 1000L).toInt()
                 if (realSec > rule.secondsUsedToday) {
@@ -475,9 +481,9 @@ class GuardianService : Service() {
         } catch (_: Exception) { }
     }
 
-    private fun enforceLockOverlay(mode: String, reason: String, endMillis: Long = 0L) {
+    private fun enforceLockOverlay(mode: String, reason: String, endMillis: Long = 0L, blockedPkg: String = "") {
         if (overlay.canDrawOverlay()) {
-            overlay.show(mode, reason, endMillis)
+            overlay.show(mode, reason, endMillis, blockedPkg)
         } else {
             val i = Intent(this, LockOverlayActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -627,6 +633,7 @@ class GuardianService : Service() {
 
     private fun evaluateRules() {
         store.ensureToday()
+        store.ensureCurrentWeek()
         if (tickCounter % 3 == 0) updateDataQuotaUsage()
         if (tickCounter % 10 == 0) syncRealAppUsageFromSystem()
         if (tickCounter % 15 == 0) checkProactiveReminders()
@@ -792,7 +799,7 @@ class GuardianService : Service() {
                     changed = true
                     if (rule.secondsUsedToday >= limitSec) {
                         val msg = if (store.isArabic) "انتهى الوقت اليومي لتطبيق ${rule.displayName}." else "${rule.displayName} daily limit reached."
-                        enforceLockOverlay("APP_BLOCKED", msg, 0L)
+                        enforceLockOverlay("APP_BLOCKED", msg, 0L, fg)
                     }
                 } else {
                     if (lastBlockedPkg != fg) {
@@ -810,7 +817,7 @@ class GuardianService : Service() {
                         "${rule.displayName} محظور اليوم (${rule.reopenAttempts}/${store.maxReopenAttempts})."
                     else
                         "${rule.displayName} is blocked today (${rule.reopenAttempts}/${store.maxReopenAttempts})."
-                    enforceLockOverlay("APP_BLOCKED", msg, 0L)
+                    enforceLockOverlay("APP_BLOCKED", msg, 0L, fg)
                 }
                 lastBlockedPkg = fg
                 break

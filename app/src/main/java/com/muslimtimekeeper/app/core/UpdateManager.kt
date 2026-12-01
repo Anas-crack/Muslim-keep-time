@@ -26,6 +26,8 @@ data class UpdateCheckResult(
 )
 
 object UpdateManager {
+    const val DEFAULT_REPO = "Anas-crack/Muslim-keep-time"
+
     fun getCurrentVersionName(context: Context): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -85,9 +87,9 @@ object UpdateManager {
                 useCaches = false
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.0")
-                connectTimeout = 15000
-                readTimeout = 20000
+                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.9")
+                connectTimeout = 8000
+                readTimeout = 10000
             }
             val code = conn.responseCode
             val txt = if (code in 200..299) conn.inputStream.bufferedReader().readText() else null
@@ -99,43 +101,77 @@ object UpdateManager {
         }
     }
 
+    /**
+     * Lightning-fast, zero-rate-limit check using GitHub's /releases/latest HTTP 302 redirect!
+     * Works on EVERY phone/IP even when api.github.com is rate-limited or slow.
+     */
+    private fun checkViaWebRedirect(cleanRepo: String): ReleaseInfo? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("https://github.com/$cleanRepo/releases/latest").openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"
+                instanceFollowRedirects = false
+                useCaches = false
+                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.9")
+                connectTimeout = 7000
+                readTimeout = 7000
+            }
+            val code = conn.responseCode
+            val loc = conn.getHeaderField("Location") ?: ""
+            if (code in 300..399 && loc.contains("/releases/tag/")) {
+                val tag = loc.substringAfter("/releases/tag/").substringBefore("?").trim()
+                if (tag.isNotEmpty()) {
+                    val apkUrl = "https://github.com/$cleanRepo/releases/download/$tag/app-debug.apk"
+                    ReleaseInfo(tag, apkUrl, "")
+                } else null
+            } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
+        }
+    }
+
     fun checkLatestReleaseDetailed(context: Context, ownerRepo: String): UpdateCheckResult {
         val cleanRepo = ownerRepo.trim()
+            .ifBlank { DEFAULT_REPO }
             .removePrefix("https://github.com/")
             .removePrefix("http://github.com/")
             .trim('/')
         if (!cleanRepo.contains("/")) return UpdateCheckResult(null, "Invalid repository name")
         val current = getCurrentVersionName(context)
-        val candidates = mutableListOf<ReleaseInfo>()
 
-        // Fetch full releases list (catches all releases & pre-releases regardless of latest flag)
-        val (codeList, bodyList) = fetchJsonText("https://api.github.com/repos/$cleanRepo/releases?per_page=20")
-        if (codeList == 200 && bodyList != null) {
-            try {
-                val arr = JSONArray(bodyList)
-                for (i in 0 until arr.length()) {
-                    extractCandidate(arr.getJSONObject(i))?.let { candidates.add(it) }
-                }
-            } catch (_: Exception) { }
-        }
-
-        // Also check /releases/latest as backup
-        if (candidates.isEmpty()) {
-            val (code1, body1) = fetchJsonText("https://api.github.com/repos/$cleanRepo/releases/latest")
-            if (code1 == 200 && body1 != null) {
-                try {
-                    extractCandidate(JSONObject(body1))?.let { candidates.add(it) }
-                } catch (_: Exception) { }
-            } else if (codeList != 200) {
-                return UpdateCheckResult(null, if (codeList == -1) "No internet connection" else "GitHub HTTP $codeList")
+        // 1. Fast zero-rate-limit Web Redirect probe (< 1s!)
+        val webLatest = checkViaWebRedirect(cleanRepo)
+        if (webLatest != null) {
+            return if (compareVersions(webLatest.versionTag, current) > 0) {
+                UpdateCheckResult(webLatest, null, webLatest.versionTag)
+            } else {
+                UpdateCheckResult(null, null, webLatest.versionTag)
             }
         }
 
+        // 2. Fallback to GitHub API /releases/latest + /releases
+        val candidates = mutableListOf<ReleaseInfo>()
+        val (code1, body1) = fetchJsonText("https://api.github.com/repos/$cleanRepo/releases/latest")
+        if (code1 == 200 && body1 != null) {
+            try { extractCandidate(JSONObject(body1))?.let { candidates.add(it) } } catch (_: Exception) { }
+        }
         if (candidates.isEmpty()) {
-            return UpdateCheckResult(null, null, null)
+            val (codeList, bodyList) = fetchJsonText("https://api.github.com/repos/$cleanRepo/releases?per_page=8")
+            if (codeList == 200 && bodyList != null) {
+                try {
+                    val arr = JSONArray(bodyList)
+                    for (i in 0 until arr.length()) {
+                        extractCandidate(arr.getJSONObject(i))?.let { candidates.add(it) }
+                    }
+                } catch (_: Exception) { }
+            } else if (code1 != 200) {
+                return UpdateCheckResult(null, if (code1 == -1) "No internet connection" else "GitHub HTTP $code1")
+            }
         }
 
-        // Pick the highest semantic version among all valid APK releases
+        if (candidates.isEmpty()) return UpdateCheckResult(null, null, null)
         val highest = candidates.maxWithOrNull { a, b -> compareVersions(a.versionTag, b.versionTag) }!!
         return if (compareVersions(highest.versionTag, current) > 0) {
             UpdateCheckResult(highest, null, highest.versionTag)
@@ -154,10 +190,10 @@ object UpdateManager {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 useCaches = false
-                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.0")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper-Android/3.9")
                 setRequestProperty("Accept", "application/octet-stream, */*")
-                connectTimeout = 20000
-                readTimeout = 120000
+                connectTimeout = 15000
+                readTimeout = 90000
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {
