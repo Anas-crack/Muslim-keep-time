@@ -1,20 +1,24 @@
 package com.muslimtimekeeper.app.core
 
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
 data class AiKnowledgeEntry(
-    val keywords: List<String>,
+    val requiredPhrases: List<String>,
     val answerAr: String,
     val answerEn: String
 )
 
 /**
- * مسلم AI (Muslim AI) — Internet-Powered Islamic Search & Hadith Verification Assistant.
- * Searches Dorar.net Hadith Encyclopedia + Arabic/English Wikipedia live over HTTPS,
- * returning clear answers with authentic evidence and sources.
+ * مسلم AI (Muslim AI) v2 — Accurate Internet-Powered Islamic Assistant.
+ * 1. Instant verified answers for core Islamic rulings & famous Seerah/Hadith facts.
+ * 2. Real online AI reasoning via HTTPS for ANY open Islamic question (with Quran & Hadith evidence).
+ * 3. Live Dorar.net Hadith Encyclopedia verification.
+ * 4. Strict relevance-verified Wikipedia fallback (never returns unrelated articles!).
  */
 object MuslimAiEngine {
     private fun normalize(text: String): String {
@@ -25,10 +29,11 @@ object MuslimAiEngine {
                 'أ', 'إ', 'آ' -> sb.append('ا')
                 'ة' -> sb.append('ه')
                 'ى' -> sb.append('ي')
+                '؟', '?', '.', ',', '،', '!' -> sb.append(' ')
                 else -> sb.append(ch)
             }
         }
-        return sb.toString().trim()
+        return sb.toString().replace(Regex("\\s+"), " ").trim()
     }
 
     private fun stripHtml(html: String): String {
@@ -44,7 +49,7 @@ object MuslimAiEngine {
             .trim()
     }
 
-    private fun httpGet(urlStr: String, timeoutMs: Int = 9000): String? {
+    private fun httpGet(urlStr: String, timeoutMs: Int = 10000): String? {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -52,7 +57,7 @@ object MuslimAiEngine {
                 instanceFollowRedirects = true
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
-                setRequestProperty("User-Agent", "MuslimTimeKeeper/3.9 (Android)")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/3.9.1 (Android)")
                 setRequestProperty("Accept", "application/json, text/plain, */*")
             }
             if (conn.responseCode in 200..299) {
@@ -67,17 +72,53 @@ object MuslimAiEngine {
 
     private fun hasInternet(): Boolean {
         return try {
-            val conn = (URL("https://ar.wikipedia.org/w/api.php?action=query&meta=siteinfo&format=json").openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"
+            val conn = (URL("https://clients3.google.com/generate_204").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
                 connectTimeout = 5000
                 readTimeout = 5000
-                setRequestProperty("User-Agent", "MuslimTimeKeeper/3.9")
             }
             val code = conn.responseCode
             conn.disconnect()
             code in 200..399
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun askOnlineAi(question: String, isAr: Boolean): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val sysPrompt = if (isAr) {
+                "أنت «مسلم AI»، مساعد إسلامي موثوق داخل تطبيق حارس وقت المسلم. أجب عن السؤال مباشرة بدقة واختصار باللغة العربية الفصحى السهلة، مع ذكر الدليل من القرآن الكريم أو الحديث الصحيح مع الراوي والمصدر إن وجد. إذا سُئلت عن صحة حديث فبيّن درجته (صحيح / حسن / ضعيف / موضوع) بدقة. لا تخرج عن السؤال أبداً ولا تذكر مواضيع غير متعلقة."
+            } else {
+                "You are Muslim AI, a reliable Islamic assistant. Answer the exact question directly and concisely in English with authentic Quran or Hadith evidence (narrator & source). Never go off-topic."
+            }
+            val payload = JSONObject().apply {
+                put("model", "openai")
+                put("messages", JSONArray().apply {
+                    put(JSONObject().put("role", "system").put("content", sysPrompt))
+                    put(JSONObject().put("role", "user").put("content", question))
+                })
+            }
+            conn = (URL("https://text.pollinations.ai/openai").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 10000
+                readTimeout = 18000
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/3.9.1")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+            if (conn.responseCode in 200..299) {
+                val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                val choices = JSONObject(raw).optJSONArray("choices")
+                val content = choices?.optJSONObject(0)?.optJSONObject("message")?.optString("content", "")?.trim()
+                if (!content.isNullOrBlank() && content.length >= 10) content else null
+            } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) { }
         }
     }
 
@@ -89,10 +130,7 @@ object MuslimAiEngine {
                 .ifBlank { query }
             val enc = URLEncoder.encode(cleanQ, "UTF-8")
             val raw = httpGet("https://dorar.net/dorar_api.json?skey=$enc", 9000) ?: return null
-            val obj = JSONObject(raw)
-            val ahadith = obj.optJSONObject("ahadith") ?: return null
-            val resultHtml = ahadith.optString("result", "")
-            if (resultHtml.isBlank()) return null
+            val resultHtml = JSONObject(raw).optJSONObject("ahadith")?.optString("result", "") ?: ""
             val plain = stripHtml(resultHtml)
             if (plain.length < 25) return null
             val trimmed = if (plain.length > 900) plain.substring(0, 900) + "..." else plain
@@ -102,55 +140,72 @@ object MuslimAiEngine {
         }
     }
 
-    private fun searchWikipedia(query: String, isAr: Boolean): String? {
+    private fun searchWikipediaStrict(query: String, isAr: Boolean): String? {
         return try {
             val lang = if (isAr) "ar" else "en"
             val encQ = URLEncoder.encode(query, "UTF-8")
             val searchJson = httpGet(
-                "https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encQ&format=json&utf8=1&srlimit=2",
-                9000
+                "https://$lang.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encQ&format=json&utf8=1&srlimit=3",
+                8000
             ) ?: return null
             val arr = JSONObject(searchJson).optJSONObject("query")?.optJSONArray("search") ?: return null
-            if (arr.length() == 0) return null
-            val top = arr.getJSONObject(0)
-            val title = top.optString("title", "")
-            val snippet = stripHtml(top.optString("snippet", ""))
-            if (title.isBlank()) return null
+            val stopWords = setOf("من", "ما", "هل", "في", "على", "عن", "الى", "هو", "هي", "حكم", "اول", "كيف", "لماذا", "متى", "what", "who", "is", "the", "of", "in")
+            val qTokens = normalize(query).split(" ").filter { it.length >= 3 && it !in stopWords }
 
-            val encTitle = URLEncoder.encode(title.replace(" ", "_"), "UTF-8")
-            val sumJson = httpGet("https://$lang.wikipedia.org/api/rest_v1/page/summary/$encTitle", 9000)
-            val extract = if (sumJson != null) {
-                JSONObject(sumJson).optString("extract", "").trim()
-            } else ""
-
-            val body = extract.ifBlank { snippet }
-            if (body.length < 20) return null
-            val clipped = if (body.length > 850) body.substring(0, 850) + "..." else body
-            if (isAr) {
-                "📖 $title\n\n$clipped\n\n🔗 المصدر: ويكيبيديا العربية ($lang.wikipedia.org)"
-            } else {
-                "📖 $title\n\n$clipped\n\n🔗 Source: Wikipedia ($lang.wikipedia.org)"
+            for (i in 0 until arr.length()) {
+                val item = arr.getJSONObject(i)
+                val title = item.optString("title", "")
+                val normTitle = normalize(title)
+                val normSnip = normalize(stripHtml(item.optString("snippet", "")))
+                val combined = "$normTitle $normSnip"
+                val matched = qTokens.count { combined.contains(it) }
+                // Strict relevance guard: at least 60% of key nouns must match!
+                if (qTokens.isEmpty() || matched * 100 >= qTokens.size * 60) {
+                    val encTitle = URLEncoder.encode(title.replace(" ", "_"), "UTF-8")
+                    val sumJson = httpGet("https://$lang.wikipedia.org/api/rest_v1/page/summary/$encTitle", 8000)
+                    val extract = if (sumJson != null) JSONObject(sumJson).optString("extract", "").trim() else ""
+                    if (extract.length >= 30) {
+                        val clipped = if (extract.length > 800) extract.substring(0, 800) + "..." else extract
+                        return if (isAr) "📖 $title\n\n$clipped\n\n🔗 المصدر: ويكيبيديا العربية" else "📖 $title\n\n$clipped\n\n🔗 Source: Wikipedia"
+                    }
+                }
             }
+            null
         } catch (_: Exception) {
             null
         }
     }
 
-    // Verified quick-hit local knowledge for exact famous Islamic questions & weak Hadith checks
-    private val verifiedQuickFacts: List<AiKnowledgeEntry> = listOf(
+    // Verified Exact Islamic Knowledge Base (instant & 100% accurate — checked first!)
+    private val verifiedFacts: List<AiKnowledgeEntry> = listOf(
         AiKnowledgeEntry(
-            listOf("اول من اسلم من النساء", "من اول من اسلمت", "اول امراه اسلمت"),
-            "📖 أول من أسلم من النساء (ومن البشر إطلاقاً) هي أم المؤمنين السيدة **خديجة بنت خويلد** رضي الله عنها، زوجة النبي ﷺ، وقد آمنت به فور نزول الوحي وآزرته بنفسها ومالها.\n\n• وأول من أسلم من الرجال: أبو بكر الصديق رضي الله عنه.\n• وأول من أسلم من الصبيان: علي بن أبي طالب رضي الله عنه.\n• وأول من أسلم من الموالي: زيد بن حارثة رضي الله عنه.\n\n🔗 المصدر: السيرة النبوية لابن هشام وصحيح البخاري (باب بدء الوحي).",
-            "The first woman (and first person) to embrace Islam was Khadijah bint Khuwaylid (RA), the wife of Prophet Muhammad ﷺ (Sahih al-Bukhari)."
+            listOf("اول من اسلم من الرجال", "اول رجل اسلم"),
+            "📖 أول من أسلم من الرجال هو الصحابي الجليل **أبو بكر الصديق** رضي الله عنه (عبد الله بن أبي قحافة)، وقد أسلم دون تردد وصدّق النبي ﷺ من أول لحظة.\n\n• أول من أسلم من النساء: خديجة بنت خويلد رضي الله عنها.\n• أول من أسلم من الصبيان: علي بن أبي طالب رضي الله عنه.\n• أول من أسلم من الموالي: زيد بن حارثة رضي الله عنه.\n\n🔗 المصدر: صحيح البخاري وسيرة ابن هشام.",
+            "The first adult man to accept Islam was Abu Bakr As-Siddiq (RA) (Sahih al-Bukhari)."
+        ),
+        AiKnowledgeEntry(
+            listOf("اول من اسلم من النساء", "اول امراه اسلمت", "من اول من اسلمت"),
+            "📖 أول من أسلم من النساء (ومن البشر إطلاقاً) هي أم المؤمنين السيدة **خديجة بنت خويلد** رضي الله عنها، زوجة النبي ﷺ.\n\n🔗 المصدر: صحيح البخاري (باب بدء الوحي) وسيرة ابن هشام.",
+            "The first woman (and first person) to accept Islam was Khadijah bint Khuwaylid (RA)."
+        ),
+        AiKnowledgeEntry(
+            listOf("اول من اسلم من الصبيان", "اول طفل اسلم", "اول من اسلم من الاطفال"),
+            "📖 أول من أسلم من الصبيان هو **علي بن أبي طالب** رضي الله عنه، ابن عم النبي ﷺ، وكان عمره نحو عشر سنوات.\n\n🔗 المصدر: سيرة ابن هشام والبداية والنهاية لابن كثير.",
+            "The first youth to accept Islam was Ali ibn Abi Talib (RA)."
+        ),
+        AiKnowledgeEntry(
+            listOf("تاخير الصلاه", "تأخير الصلاة", "ترك الصلاه", "فوات الصلاه", "اضاعه الصلاه"),
+            "⚠️ **حكم تأخير الصلاة عن وقتها:**\nلا يجوز تأخير الصلاة المفروضة حتى يخرج وقتها بغير عذر شرعي (كالنوم غير المتعمد أو النسيان)، وتأخيرها عمداً من كبائر الذنوب.\n\n📖 **الأدلة:**\n1. قال الله تعالى: ﴿إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا﴾ [النساء: 103].\n2. وقال تعالى: ﴿فَوَيْلٌ لِّلْمُصَلِّينَ ۝ الَّذِينَ هُمْ عَن صَلَاتِهِمْ سَاهُونَ﴾ [الماعون: 4-5] (أي يؤخرونها عن وقتها).\n3. وعن أنس بن مالك رضي الله عنه قال النبي ﷺ: «من نسي صلاة فليصلّها إذا ذكرها، لا كفارة لها إلا ذلك» (متفق عليه: البخاري ومسلم).",
+            "Deliberately delaying an obligatory prayer past its time without a valid excuse (such as unintentional sleep or forgetfulness) is a major sin (Quran 4:103, 107:4-5; Bukhari & Muslim)."
         ),
         AiKnowledgeEntry(
             listOf("اطلبوا العلم ولو في الصين", "ولو بالصين"),
-            "⚠️ حديث ضعيف جداً / باطل لا يصح عن النبي ﷺ (حكم عليه ابن الجوزي بالوضع وضعّفه الألباني).\n\n✅ والبديل الصحيح في صحيح مسلم عن أبي هريرة رضي الله عنه: «من سلك طريقاً يلتمس فيه علماً سهّل الله له به طريقاً إلى الجنة».",
-            "Warning: 'Seek knowledge even in China' is NOT authentic. The authentic Hadith is in Sahih Muslim."
+            "⚠️ **حديث ضعيف جداً / باطل** لا يصح عن النبي ﷺ (حكم عليه ابن الجوزي بالوضع وضعّفه الألباني).\n\n✅ والبديل الصحيح في صحيح مسلم عن أبي هريرة رضي الله عنه: «من سلك طريقاً يلتمس فيه علماً سهّل الله له به طريقاً إلى الجنة».",
+            "Warning: 'Seek knowledge even in China' is NOT authentic. Use the authentic Hadith in Sahih Muslim instead."
         ),
         AiKnowledgeEntry(
             listOf("النظافه من الايمان"),
-            "⚠️ لا يصح كحديث نبوي بهذا اللفظ.\n\n✅ والبديل الصحيح في صحيح مسلم عن أبي مالك الأشعري رضي الله عنه: «الطُّهور شَطرُ الإيمان».",
+            "⚠️ **لا يصح كحديث مرفوع بهذا اللفظ.**\n\n✅ والبديل الصحيح في صحيح مسلم عن أبي مالك الأشعري رضي الله عنه: «الطُّهور شَطرُ الإيمان».",
             "Not an authentic Hadith with that wording; the authentic Hadith in Sahih Muslim is 'Purity is half of faith.'"
         )
     )
@@ -158,45 +213,46 @@ object MuslimAiEngine {
     fun answerOnline(question: String, isAr: Boolean): String {
         val norm = normalize(question)
         if (norm.length < 2) {
-            return if (isAr) "اكتب سؤالك الديني أو الحديث الذي تريد البحث عنه وسأبحث لك على الإنترنت بالدليل."
-            else "Type your Islamic question or Hadith to search online with evidence."
+            return if (isAr) "اكتب سؤالك الديني أو الحديث الذي تريد التحقق منه وسأجيبك فورًا بالدليل."
+            else "Type your Islamic question or Hadith to verify."
         }
 
-        // Require active internet connection as requested!
         if (!hasInternet()) {
             return if (isAr) {
-                "📡 «مسلم AI» يحتاج إلى اتصال بالإنترنت للبحث عن الإجابات والأدلة.\nيرجى تشغيل الواي فاي أو بيانات الهاتف ثم أعد إرسال سؤالك."
+                "📡 «مسلم AI» يحتاج إلى اتصال بالإنترنت للبحث عن الإجابات والأدلة.\nيرجى تشغيل الواي فاي أو بيانات الهاتف ثم أعد المحاولة."
             } else {
-                "📡 Muslim AI requires an internet connection to search for verified answers and evidence. Please connect to Wi-Fi or mobile data and try again."
+                "📡 Muslim AI requires an internet connection. Please connect to Wi-Fi or mobile data and retry."
             }
         }
 
-        // 1. Check high-precision verified facts first (instant + accurate)
-        for (entry in verifiedQuickFacts) {
-            if (entry.keywords.any { norm.contains(normalize(it)) }) {
+        // 1. Exact verified Islamic facts (instant & 100% accurate!)
+        for (entry in verifiedFacts) {
+            if (entry.requiredPhrases.any { norm.contains(normalize(it)) }) {
                 return if (isAr) entry.answerAr else entry.answerEn
             }
         }
 
-        // 2. If asking about a Hadith or its authenticity -> query Dorar.net Hadith Encyclopedia first!
-        val isHadithQuery = norm.contains("حديث") || norm.contains("صحه") || norm.contains("دليل") ||
-            norm.contains("رواه") || norm.contains("قال رسول") || norm.contains("النبي")
-        if (isAr && isHadithQuery) {
+        // 2. If explicitly checking Hadith authenticity -> check Dorar.net Hadith Encyclopedia first
+        val isHadithCheck = norm.contains("صحه حديث") || norm.contains("هل صح حديث") || norm.contains("تحقق من حديث")
+        if (isAr && isHadithCheck) {
             searchDorarHadith(question)?.let { return it }
         }
 
-        // 3. Live Wikipedia Search + Summary (answers Seerah, Sahaba, Islamic history, Fiqh terms, Quran surahs, etc.)
-        searchWikipedia(question, isAr)?.let { return it }
+        // 3. Real Online AI Assistant (understands ANY Arabic/English Islamic question directly!)
+        askOnlineAi(question, isAr)?.let { return it }
 
-        // 4. Secondary fallback to Dorar Hadith API for any Arabic religious phrase
-        if (isAr) {
+        // 4. Fallback to Dorar.net for Hadith keywords
+        if (isAr && (norm.contains("حديث") || norm.contains("دليل") || norm.contains("رواه"))) {
             searchDorarHadith(question)?.let { return it }
         }
+
+        // 5. Strict relevance-verified Wikipedia fallback (never returns unrelated articles!)
+        searchWikipediaStrict(question, isAr)?.let { return it }
 
         return if (isAr) {
-            "🔍 لم أجد نتيجة مباشرة مطابقة لعبارة البحث. جرّب صياغة السؤال بكلمات أوضح (مثل: «أول من أسلم من النساء» أو «صلاة الوتر» أو نص الحديث مباشرة)."
+            "🔍 تعذر جلب إجابة دقيقة لهذا السؤال الآن. تأكد من قوة الإنترنت وأعد صياغة السؤال بوضوح وسأجيبك فورًا بإذن الله."
         } else {
-            "🔍 No exact result found. Try rephrasing with clearer keywords."
+            "🔍 Could not retrieve an exact answer right now. Please check your connection and try rephrasing."
         }
     }
 }

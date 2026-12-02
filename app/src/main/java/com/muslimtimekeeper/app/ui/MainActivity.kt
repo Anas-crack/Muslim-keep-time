@@ -16,6 +16,8 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.view.animation.OvershootInterpolator
 import android.Manifest
 import android.app.NotificationManager
 import android.hardware.GeomagneticField
@@ -568,7 +570,26 @@ class MainActivity : AppCompatActivity() {
         }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.app_logo)
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) }
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) }
+            // Smooth breathing & gentle wave/tilt animation on the app logo!
+            ObjectAnimator.ofFloat(this, "rotation", -6f, 6f).apply {
+                duration = 2200L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
+            ObjectAnimator.ofFloat(this, "scaleX", 0.96f, 1.06f).apply {
+                duration = 1800L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
+            ObjectAnimator.ofFloat(this, "scaleY", 0.96f, 1.06f).apply {
+                duration = 1800L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
         }
         val titleBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -725,7 +746,8 @@ class MainActivity : AppCompatActivity() {
         contentContainer.removeAllViews()
         pageView.alpha = 0f; pageView.translationY = 20f
         contentContainer.addView(pageView)
-        pageView.animate().alpha(1f).translationY(0f).setDuration(220L).start()
+        pageView.scaleX = 0.98f; pageView.scaleY = 0.98f
+        pageView.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(280L).setInterpolator(OvershootInterpolator(0.8f)).start()
     }
 
     private fun updateLiveTimerUi() {
@@ -818,14 +840,36 @@ class MainActivity : AppCompatActivity() {
             setTextColor(if (seasonNow != "NORMAL") Color.parseColor("#FDE68A") else Color.parseColor("#D1FAE5"))
             gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.START
         })
-        hero.addView(TextView(this).apply {
-            text = if (seasonNow != "NORMAL") "۞ $displayName ۞" else "$displayName 👋"
+        val nameRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        val nameTv = TextView(this).apply {
+            text = if (seasonNow != "NORMAL") "۞ $displayName ۞" else displayName
             textSize = 24f
             setTypeface(if (seasonNow != "NORMAL") Typeface.SERIF else null, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.START
-            setPadding(0, dp(2), 0, dp(2))
-        })
+            alpha = 0f
+            translationX = if (store.isArabic) 28f else -28f
+            animate().alpha(1f).translationX(0f).setDuration(550L).setInterpolator(OvershootInterpolator(1.2f)).start()
+        }
+        val waveHandTv = TextView(this).apply {
+            text = " 👋"
+            textSize = 23f
+            pivotX = dp(12).toFloat()
+            pivotY = dp(20).toFloat()
+            // Cheerful continuous waving hand animation!
+            ObjectAnimator.ofFloat(this, "rotation", -14f, 22f).apply {
+                duration = 650L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                start()
+            }
+        }
+        nameRow.addView(nameTv)
+        nameRow.addView(waveHandTv)
+        hero.addView(nameRow)
         val dateFmt = SimpleDateFormat("EEEE • dd MMMM", if (store.isArabic) Locale("ar") else Locale.US)
         hero.addView(TextView(this).apply { text = dateFmt.format(Date()); textSize = 12f; setTextColor(Color.parseColor("#A7F3D0")); setPadding(0, 0, 0, dp(14)) })
 
