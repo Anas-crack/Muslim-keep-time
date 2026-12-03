@@ -648,7 +648,7 @@ class MainActivity : AppCompatActivity() {
         val navBar = LiquidGlassNavBar(
             context = this,
             isDarkMode = store.isDarkMode,
-            isRtl = store.isRtl,
+            isRtl = (store.appLanguage == "ar" || store.appLanguage == "ur"),
             labels = labels,
             onTabSelected = { idx -> renderTab(idx) }
         ).apply {
