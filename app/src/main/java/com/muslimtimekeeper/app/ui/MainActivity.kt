@@ -89,6 +89,8 @@ class MainActivity : AppCompatActivity() {
     private var adhkarFontSp = 22f
     private lateinit var contentContainer: FrameLayout
     private lateinit var navButtons: List<TextView>
+    private var liquidNavBar: LiquidGlassNavBar? = null
+    private var waterRippleOverlay: WaterRippleOverlay? = null
     private lateinit var lockStatusChip: TextView
 
     private var liveTimerTv: TextView? = null
@@ -137,6 +139,13 @@ class MainActivity : AppCompatActivity() {
             "EID" -> Color.parseColor("#34D399")
             else -> Color.parseColor(if (store.isDarkMode) "#38BDF8" else "#0284C7")
         }
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            waterRippleOverlay?.spawnDroplet(ev.rawX, ev.rawY)
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -635,17 +644,21 @@ class MainActivity : AppCompatActivity() {
 
         contentContainer = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) }
 
-        val navBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(bgBar()); setPadding(dp(8), dp(8), dp(8), dp(10))
-        }
         val labels = listOf(s("tab_home"), s("tab_quran"), s("tab_tasbeeh"), s("tab_schedule"), s("tab_prayer"), s("tab_manage"))
-        navButtons = labels.mapIndexed { idx, txt ->
-            TextView(this).apply {
-                text = txt; gravity = Gravity.CENTER; textSize = 10.5f; setTypeface(null, Typeface.BOLD); setPadding(dp(2), dp(8), dp(2), dp(8))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4); marginEnd = dp(4) }
-                setOnClickListener { renderTab(idx) }
-            }.also { navBar.addView(it) }
+        val navBar = LiquidGlassNavBar(
+            context = this,
+            isDarkMode = store.isDarkMode,
+            isRtl = store.isRtl,
+            labels = labels,
+            onTabSelected = { idx -> renderTab(idx) }
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply {
+                marginStart = dp(12); marginEnd = dp(12); topMargin = dp(4); bottomMargin = dp(10)
+            }
+            elevation = dp(10).toFloat()
         }
+        liquidNavBar = navBar
+        navButtons = navBar.tabViews
 
         // Animated Rotating Crescent Ramadan Countdown Strip (opens on launch, spins & folds automatically!)
         val arShell = store.isArabic
@@ -720,21 +733,21 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(topBar); root.addView(ramBar); root.addView(contentContainer); root.addView(navBar)
 
-        setContentView(root)
+        val masterFrame = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            waterRippleOverlay = WaterRippleOverlay(this@MainActivity).also {
+                addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+        }
+        setContentView(masterFrame)
     }
 
     private fun renderTab(index: Int) {
         if (index != 4) selectedPrayerKey = null
         currentTab = index
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
-        navButtons.forEachIndexed { i, tv ->
-            if (i == index) {
-                tv.background = gradientBg(if (store.isDarkMode) "#4438BDF8" else "#550284C7", if (store.isDarkMode) "#4438BDF8" else "#550284C7", 12)
-                tv.setTextColor(accentCol())
-            } else {
-                tv.background = null; tv.setTextColor(textMuted())
-            }
-        }
+        liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
             0 -> buildHomeTab()
             1 -> buildQuranTab()
