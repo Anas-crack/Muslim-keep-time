@@ -1225,8 +1225,18 @@ class MainActivity : AppCompatActivity() {
         val nameRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (seasonNow != "NORMAL") Gravity.CENTER else Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(2))
+            setPadding(0, dp(4), 0, dp(4))
+            setOnClickListener { promptUserName() }
         }
+        val homeAvatarRing = FrameLayout(this).apply {
+            background = gradientBg("#66FFFFFF", "#4438BDF8", 28)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) }
+            addView(makeSenderAvatarView(true, 44).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER)
+            })
+        }
+        nameRow.addView(homeAvatarRing)
         val nameTv = TextView(this).apply {
             text = if (seasonNow != "NORMAL") "۞ $displayName ۞" else displayName
             textSize = 24f
