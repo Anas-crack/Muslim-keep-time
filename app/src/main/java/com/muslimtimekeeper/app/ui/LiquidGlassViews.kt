@@ -538,53 +538,73 @@ class LiquidGlassNavBar(
             )
             val dropW = dropRect.width()
 
-            // 3A. Crystal-clear translucent liquid glass droplet body
-            dropFillPaint.shader = LinearGradient(
-                dropRect.left, dropRect.top, dropRect.left, dropRect.bottom,
+            // 3A. Ultra-Pure 95% Crystal-Clear Water Body (transparent center + Fresnel glass edge only!)
+            dropFillPaint.shader = RadialGradient(
+                midX, cy, max(1f, dropW * 0.56f),
                 if (isDarkMode) intArrayOf(
-                    Color.parseColor("#80FFFFFF"),
-                    Color.parseColor("#26E0F2FE"),
-                    Color.parseColor("#4AFFFFFF")
+                    Color.parseColor("#04FFFFFF"),
+                    Color.parseColor("#0CFFFFFF"),
+                    Color.parseColor("#30E0F2FE"),
+                    Color.parseColor("#66FFFFFF")
                 ) else intArrayOf(
-                    Color.parseColor("#E4FFFFFF"),
-                    Color.parseColor("#52E0F2FE"),
-                    Color.parseColor("#B5FFFFFF")
+                    Color.parseColor("#08FFFFFF"),
+                    Color.parseColor("#14FFFFFF"),
+                    Color.parseColor("#38BAE6FD"),
+                    Color.parseColor("#99FFFFFF")
                 ),
-                floatArrayOf(0f, 0.50f, 1f),
+                floatArrayOf(0f, 0.58f, 0.86f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropFillPaint)
 
-            // 3B. Curved Side Edge Refraction Chromatic Rim
-            dropEdgeRefractPaint.strokeWidth = dp(2.2f)
+            // 3B. Thin Fresnel Prism Refraction Edge (crystal ice-cyan sheen on curved sides)
+            dropEdgeRefractPaint.strokeWidth = dp(2.0f)
             dropEdgeRefractPaint.shader = LinearGradient(
                 dropRect.left, cy, dropRect.right, cy,
-                intArrayOf(Color.parseColor("#CC38BDF8"), Color.parseColor("#33FFFFFF"), Color.parseColor("#CC7DD3FC")),
+                intArrayOf(Color.parseColor("#997DD3FC"), Color.parseColor("#18FFFFFF"), Color.parseColor("#99A5F3FC")),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropEdgeRefractPaint)
 
-            // 3C. Crisp Luminous White Outer Specular Rim
-            dropRimPaint.strokeWidth = dp(1.3f)
-            dropRimPaint.color = Color.argb(if (isDarkMode) 235 else 252, 255, 255, 255)
-            canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropRimPaint)
-
-            // 3D. Top Glossy Liquid Dome Reflection + Sparkle
-            glossRect.set(dropRect.left + dp(7f), dropRect.top + dp(2.2f), dropRect.right - dp(7f), dropRect.top + dp(11f))
-            dropSpecPaint.shader = LinearGradient(
-                midX, glossRect.top, midX, glossRect.bottom,
-                intArrayOf(Color.argb(if (isDarkMode) 230 else 248, 255, 255, 255), Color.TRANSPARENT),
+            // 3C. Razor-Sharp Glistening Pure White Outer Rim
+            dropRimPaint.strokeWidth = dp(1.35f)
+            dropRimPaint.shader = LinearGradient(
+                midX, dropRect.top, midX, dropRect.bottom,
+                intArrayOf(Color.parseColor("#FFFFFFFF"), Color.parseColor("#55FFFFFF"), Color.parseColor("#D8E0F2FE")),
                 null, Shader.TileMode.CLAMP
             )
-            canvas.drawRoundRect(glossRect, dp(5.5f), dp(5.5f), dropSpecPaint)
-            dropSpecPaint.shader = null
-            dropSpecPaint.color = Color.argb(245, 255, 255, 255)
-            canvas.drawCircle(dropRect.left + dp(10.5f), dropRect.top + dp(6.5f), dp(2.0f), dropSpecPaint)
+            canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropRimPaint)
 
-            // 3E. Bottom Caustic Light Bounce
-            dropCausticPaint.strokeWidth = dp(1.7f)
-            dropCausticPaint.color = Color.argb(if (isDarkMode) 185 else 220, 186, 230, 253)
-            canvas.drawLine(midX - dropW * 0.24f, dropRect.bottom - dp(3.2f), midX + dropW * 0.24f, dropRect.bottom - dp(3.2f), dropCausticPaint)
+            // 3D. Crisp Curved Morning-Dew Specular Glint + 4-Point Diamond Sparkle!
+            glossRect.set(dropRect.left + dp(8f), dropRect.top + dp(2.5f), dropRect.left + dropW * 0.55f, dropRect.top + dp(7.8f))
+            dropSpecPaint.shader = LinearGradient(
+                glossRect.left, glossRect.top, glossRect.left, glossRect.bottom,
+                intArrayOf(Color.argb(245, 255, 255, 255), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(glossRect, dp(4f), dp(4f), dropSpecPaint)
+
+            // Diamond sparkle star at top-left highlight
+            dropSpecPaint.shader = null
+            dropSpecPaint.color = Color.argb(255, 255, 255, 255)
+            val spX = dropRect.left + dp(11f)
+            val spY = dropRect.top + dp(6.2f)
+            val spR = dp(3.6f)
+            dropCausticPaint.strokeWidth = dp(1.2f)
+            dropCausticPaint.color = Color.argb(250, 255, 255, 255)
+            canvas.drawLine(spX - spR, spY, spX + spR, spY, dropCausticPaint)
+            canvas.drawLine(spX, spY - spR, spX, spY + spR, dropCausticPaint)
+            canvas.drawCircle(spX, spY, dp(1.4f), dropSpecPaint)
+
+            // Subtle secondary droplet sparkle near bottom-right caustic focus
+            val sp2X = dropRect.right - dp(11f)
+            val sp2Y = dropRect.bottom - dp(5.5f)
+            canvas.drawCircle(sp2X, sp2Y, dp(1.2f), dropSpecPaint)
+
+            // 3E. Clear Bottom Caustic Refraction Arc
+            dropCausticPaint.strokeWidth = dp(1.6f)
+            dropCausticPaint.color = Color.argb(if (isDarkMode) 210 else 235, 224, 242, 254)
+            canvas.drawLine(midX - dropW * 0.22f, dropRect.bottom - dp(2.8f), midX + dropW * 0.22f, dropRect.bottom - dp(2.8f), dropCausticPaint)
         }
 
         super.onDraw(canvas)

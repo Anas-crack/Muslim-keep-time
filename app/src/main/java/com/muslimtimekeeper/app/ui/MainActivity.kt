@@ -1111,10 +1111,192 @@ class MainActivity : AppCompatActivity() {
         setContentView(masterFrame)
     }
 
+    private fun hasOverlayPerm(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+
+    private fun hasUsagePerm(): Boolean {
+        return try {
+            val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            }
+            mode == android.app.AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) { false }
+    }
+
+    private fun hasDndPerm(): Boolean {
+        return try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M || nm.isNotificationPolicyAccessGranted
+        } catch (_: Exception) { true }
+    }
+
+    private fun hasBatteryIgnorePerm(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) true
+            else {
+                val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                pm.isIgnoringBatteryOptimizations(packageName)
+            }
+        } catch (_: Exception) { true }
+    }
+
+    private fun areAllRequiredPermissionsGranted(): Boolean =
+        hasOverlayPerm() && hasUsagePerm() && hasDndPerm() && hasBatteryIgnorePerm()
+
+    private fun buildPermissionsGateView(): View {
+        val ar = store.isArabic
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(28))
+        }
+
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 24)
+            setPadding(dp(18), dp(18), dp(18), dp(20))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+        }
+        hdr.addView(TextView(this).apply {
+            text = if (ar) "🛡️ لوحة تفعيل صلاحيات الحماية الإجبارية" else "🛡️ Mandatory Protection Permissions"
+            textSize = 17.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+        })
+        hdr.addView(TextView(this).apply {
+            text = if (ar)
+                "لن يعمل التطبيق إلا بعد تفعيل جميع الصلاحيات التالية، لضمان عمل قفل الصلاة، والتبنيد، والصامت التلقائي وإلغائه، والتذكيرات بدقة 100%."
+            else
+                "Please enable all required permissions below so Prayer Lock, 4h Ban, Auto-Silent, and Reminders work reliably."
+            textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+        })
+        col.addView(hdr)
+
+        data class PermRow(val title: String, val desc: String, val granted: Boolean, val onGrant: () -> Unit)
+        val rows = listOf(
+            PermRow(
+                if (ar) "1. الظهور فوق التطبيقات" else "1. Display Over Other Apps",
+                if (ar) "ضروري لقفل الشاشة وقت الصلاة وتبنيد الـ 4 ساعات." else "Required for Prayer Lock & 4-Hour Ban.",
+                hasOverlayPerm()
+            ) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Exception) { }
+            },
+            PermRow(
+                if (ar) "2. الوصول لإحصائيات الاستخدام" else "2. Usage Access",
+                if (ar) "ضروري لحساب وقت التطبيقات وتطبيق الحدود اليومية." else "Required for App Limits & Usage Reports.",
+                hasUsagePerm()
+            ) {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
+            },
+            PermRow(
+                if (ar) "3. صلاحية عدم الإزعاج والصامت" else "3. Do Not Disturb Access",
+                if (ar) "ضروري لكتم الهاتف وقت الإقامة وإلغاء الصامت تلقائيًا بعد الصلاة." else "Required to mute during Iqama & auto-unmute after prayer.",
+                hasDndPerm()
+            ) {
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) { }
+            },
+            PermRow(
+                if (ar) "4. استثناء البطارية في الخلفية" else "4. Ignore Battery Optimizations",
+                if (ar) "ضروري لمنع النظام من إغلاق الأذان والتذكيرات في الخلفية." else "Keeps Adhan & Reminders alive 24/7.",
+                hasBatteryIgnorePerm()
+            ) {
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) { }
+                }
+            }
+        )
+
+        rows.forEach { r ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, if (r.granted) "#10B981" else "#EF4444", 20)
+                setPadding(dp(14), dp(12), dp(14), dp(14))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            card.addView(TextView(this).apply {
+                text = if (r.granted) "✅" else "❌"
+                textSize = 22f; gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) }
+            })
+            val txtCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            txtCol.addView(TextView(this).apply {
+                text = r.title; textSize = 14f; setTypeface(null, Typeface.BOLD)
+                setTextColor(if (r.granted) Color.parseColor("#10B981") else textPrimary())
+            })
+            txtCol.addView(TextView(this).apply {
+                text = r.desc; textSize = 11.5f; setTextColor(textMuted())
+            })
+            card.addView(txtCol)
+
+            if (!r.granted) {
+                card.addView(TextView(this).apply {
+                    text = if (ar) "تفعيل" else "Enable"
+                    textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                    background = gradientBg("#DC2626", "#EF4444", 14)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) }
+                    setOnClickListener { r.onGrant() }
+                })
+            } else {
+                card.addView(TextView(this).apply {
+                    text = if (ar) "مفعّل ✓" else "Active ✓"
+                    textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#10B981"))
+                    setPadding(dp(8), dp(6), dp(8), dp(6))
+                })
+            }
+            col.addView(card)
+        }
+
+        val checkBtn = TextView(this).apply {
+            text = if (ar) "🔄 التحقق من الصلاحيات والدخول للتطبيق" else "🔄 Verify Permissions & Enter App"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#0284C7", "#10B981", 18)
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener {
+                if (areAllRequiredPermissionsGranted()) {
+                    Toast.makeText(this@MainActivity, if (ar) "✅ تم تفعيل جميع الصلاحيات بنجاح!" else "✅ All permissions granted!", Toast.LENGTH_SHORT).show()
+                    renderTab(0)
+                } else {
+                    Toast.makeText(this@MainActivity, if (ar) "⚠️ يرجى تفعيل جميع الصلاحيات التي بجانبها ❌ أولًا" else "⚠️ Please enable all ❌ permissions first", Toast.LENGTH_SHORT).show()
+                    renderTab(currentTab)
+                }
+            }
+        }
+        col.addView(checkBtn)
+        scroll.addView(col)
+        return scroll
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::contentContainer.isInitialized) {
+            renderTab(currentTab)
+        }
+    }
+
     private fun renderTab(index: Int) {
         if (index != 4) selectedPrayerKey = null
         currentTab = index
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
+        if (!areAllRequiredPermissionsGranted()) {
+            liquidNavBar?.visibility = View.GONE
+            contentContainer.removeAllViews()
+            contentContainer.addView(buildPermissionsGateView())
+            return
+        }
+        liquidNavBar?.visibility = View.VISIBLE
         liquidNavBar?.selectTab(index, animate = true)
         val pageView = when (index) {
             0 -> buildHomeTab()

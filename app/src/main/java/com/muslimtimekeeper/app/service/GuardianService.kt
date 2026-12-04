@@ -223,6 +223,7 @@ class GuardianService : Service() {
                     store.lastAdhkarCompletedKey = store.pendingAdhkarPrayerKey
                     store.pendingAdhkarPrayerKey = ""
                 }
+                restoreRingerMode()
                 overlay.hide()
             }
             "ACTION_BAN_UNLOCKED" -> { store.prayerBanUntilMs = 0L; overlay.hide() }
@@ -386,13 +387,19 @@ class GuardianService : Service() {
     }
 
     private fun restoreRingerMode() {
-        val prev = store.savedRingerMode
-        if (prev == -1) return
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (nm.isNotificationPolicyAccessGranted || prev != AudioManager.RINGER_MODE_SILENT) {
-                am.ringerMode = prev
+            val targetMode = if (store.savedRingerMode == AudioManager.RINGER_MODE_VIBRATE) {
+                AudioManager.RINGER_MODE_NORMAL
+            } else {
+                AudioManager.RINGER_MODE_NORMAL
+            }
+            if (nm.isNotificationPolicyAccessGranted) {
+                try { nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL) } catch (_: Exception) { }
+                am.ringerMode = targetMode
+            } else if (am.ringerMode != AudioManager.RINGER_MODE_SILENT) {
+                am.ringerMode = AudioManager.RINGER_MODE_NORMAL
             }
         } catch (_: Exception) { }
         store.savedRingerMode = -1
