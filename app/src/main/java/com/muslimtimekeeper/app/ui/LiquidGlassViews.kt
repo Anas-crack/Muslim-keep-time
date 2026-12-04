@@ -1,8 +1,12 @@
 package com.muslimtimekeeper.app.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -14,10 +18,46 @@ import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * Full-screen non-intercepting Water-Droplet Ripple Overlay.
- * Spawns a glossy liquid-glass expanding water ring at every tap coordinate (x, y).
+ * Helper to create curved iOS/macOS glass cards & dialogs with a subtle bottom neon glow rim.
+ */
+object NeonGlassStyle {
+    fun curvedNeonCard(context: Context, isDark: Boolean, neonHex: String = "#38BDF8", radiusDp: Int = 22): LayerDrawable {
+        val d = context.resources.displayMetrics.density
+        val r = radiusDp * d
+
+        // Layer 0: Subtle neon glow peeking from underneath the bottom rim
+        val neonGlow = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                Color.parseColor(if (isDark) "#55" + neonHex.removePrefix("#") else "#38" + neonHex.removePrefix("#"))
+            )
+        ).apply { cornerRadius = r }
+
+        // Layer 1: Main curved frosted glass body
+        val glassBody = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            if (isDark) intArrayOf(Color.parseColor("#CC111F36"), Color.parseColor("#DD0B1526"))
+            else intArrayOf(Color.parseColor("#F0FFFFFF"), Color.parseColor("#E6F1F7FC"))
+        ).apply {
+            cornerRadius = r
+            setStroke((1.1f * d).toInt().coerceAtLeast(1), Color.parseColor(if (isDark) "#3AFFFFFF" else "#B0FFFFFF"))
+        }
+
+        val ld = LayerDrawable(arrayOf(neonGlow, glassBody))
+        // Inset glassBody 3dp from bottom so the neon glow shines softly from underneath!
+        ld.setLayerInset(1, 0, 0, 0, (3.2f * d).toInt())
+        return ld
+    }
+}
+
+/**
+ * Full-screen non-intercepting Crystal-Clear 3D Water-Droplet Ripple Overlay.
+ * Pure crystal ice-white/sky refraction — zero muddy green!
  */
 class WaterRippleOverlay(context: Context) : View(context) {
 
@@ -44,19 +84,19 @@ class WaterRippleOverlay(context: Context) : View(context) {
         getLocationOnScreen(loc)
         val x = rawX - loc[0]
         val y = rawY - loc[1]
-        val d = Droplet(x, y, 0f, 58f * density)
+        val d = Droplet(x, y, 0f, 54f * density)
         droplets.add(d)
         if (droplets.size > 10) droplets.removeAt(0)
 
         ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 520L
+            duration = 500L
             interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener { anim ->
                 d.progress = anim.animatedValue as Float
                 invalidate()
             }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
                     droplets.remove(d)
                     invalidate()
                 }
@@ -70,47 +110,47 @@ class WaterRippleOverlay(context: Context) : View(context) {
         for (d in droplets) {
             val p = d.progress
             val fade = (1f - p).coerceIn(0f, 1f)
-            val r = (8f * density) + p * d.maxRadius
+            val r = (7f * density) + p * d.maxRadius
 
-            // Translucent water lens fill
+            // Pure crystal-clear translucent water body
             innerPaint.shader = RadialGradient(
                 d.x, d.y, max(1f, r),
                 intArrayOf(
-                    Color.argb((fade * 18).toInt(), 255, 255, 255),
-                    Color.argb((fade * 58).toInt(), 125, 211, 252),
-                    Color.argb(0, 16, 185, 129)
+                    Color.argb((fade * 22).toInt(), 255, 255, 255),
+                    Color.argb((fade * 52).toInt(), 224, 242, 254),
+                    Color.argb(0, 186, 230, 253)
                 ),
                 floatArrayOf(0f, 0.72f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawCircle(d.x, d.y, r, innerPaint)
 
-            // Outer water ripple rim
-            ringPaint.color = Color.argb((fade * 185).toInt(), 224, 242, 254)
-            ringPaint.strokeWidth = (2.6f * fade + 0.8f) * density
+            // Crisp pure-water outer rim
+            ringPaint.color = Color.argb((fade * 210).toInt(), 255, 255, 255)
+            ringPaint.strokeWidth = (2.4f * fade + 0.7f) * density
             canvas.drawCircle(d.x, d.y, r, ringPaint)
 
-            // Secondary inner wave ring
+            // Subtle inner ripple ring
             if (p > 0.14f) {
                 val r2 = r * 0.62f
-                ringPaint.color = Color.argb((fade * 110).toInt(), 167, 243, 208)
-                ringPaint.strokeWidth = (1.5f * fade) * density
+                ringPaint.color = Color.argb((fade * 120).toInt(), 186, 230, 253)
+                ringPaint.strokeWidth = (1.3f * fade) * density
                 canvas.drawCircle(d.x, d.y, r2, ringPaint)
             }
 
-            // Glossy top-left specular droplet glint
-            specPaint.color = Color.argb((fade * 210).toInt(), 255, 255, 255)
+            // Bright specular water glint arc
+            specPaint.color = Color.argb((fade * 235).toInt(), 255, 255, 255)
             specPaint.strokeWidth = (2.2f * fade) * density
-            val arcRect = RectF(d.x - r * 0.78f, d.y - r * 0.78f, d.x + r * 0.78f, d.y + r * 0.78f)
+            val arcRect = RectF(d.x - r * 0.76f, d.y - r * 0.76f, d.x + r * 0.76f, d.y + r * 0.76f)
             canvas.drawArc(arcRect, 205f, 52f, false, specPaint)
         }
     }
 }
 
 /**
- * Floating iOS 26 / macOS Liquid Glass Bottom Navigation Dock.
- * Features a sliding, stretching 3D Water-Droplet Lens that glides over the active tab
- * with specular highlights, caustic bottom reflection, and smooth spring bounce.
+ * Floating iOS 26 / macOS Liquid Glass Bottom Dock.
+ * Uses ACTUAL laid-out tabView coordinates (tv.left..tv.right) so RTL & LTR alignment is 100% EXACT!
+ * Renders a crystal-clear 3D pure water droplet with convex highlight, caustic reflection, and 3D raised glass icon pills.
  */
 class LiquidGlassNavBar(
     context: Context,
@@ -131,17 +171,21 @@ class LiquidGlassNavBar(
 
     val tabViews: List<TextView>
     private var selectedIndex = 0
-    private var visualPos = 0f       // Animated visual slot index (0..count-1)
-    private var stretchFactor = 0f   // Liquid stretch during glide
-    private var pressScale = 1f
+    private var currentDropCenterX = -1f
+    private var currentDropWidth = 0f
+    private var stretchFactor = 0f
     private var slideAnimator: ValueAnimator? = null
 
     private val shellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shellBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val neonBottomPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iconCapsulePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val iconCapsuleRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val dropShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dropFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dropRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val dropSpecPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
-    private val dropGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dropSpecPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dropCausticPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
 
     init {
         setWillNotDraw(false)
@@ -169,48 +213,78 @@ class LiquidGlassNavBar(
         updateTabTextColors()
     }
 
+    private fun centerForTab(index: Int): Float {
+        val tv = tabViews.getOrNull(index) ?: return width / 2f
+        if (tv.width > 0) {
+            return row.left + tv.left + tv.width / 2f
+        }
+        val count = max(1, tabViews.size)
+        val slotW = (width - paddingLeft - paddingRight).toFloat() / count
+        return paddingLeft + (index + 0.5f) * slotW
+    }
+
+    private fun widthForTab(index: Int): Float {
+        val tv = tabViews.getOrNull(index)
+        if (tv != null && tv.width > 0) return tv.width.toFloat()
+        val count = max(1, tabViews.size)
+        return (width - paddingLeft - paddingRight).toFloat() / count
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (currentDropCenterX < 0f && width > 0) {
+            currentDropCenterX = centerForTab(selectedIndex)
+            currentDropWidth = widthForTab(selectedIndex)
+        } else if (slideAnimator?.isRunning != true && width > 0) {
+            currentDropCenterX = centerForTab(selectedIndex)
+            currentDropWidth = widthForTab(selectedIndex)
+        }
+    }
+
     fun selectTab(index: Int, animate: Boolean = true) {
         val target = index.coerceIn(0, max(0, tabViews.size - 1))
         val prev = selectedIndex
         selectedIndex = target
         updateTabTextColors()
 
-        // Smooth icon bounce on selected tab
+        // Smooth 3D pop bounce on the tapped icon
         tabViews.getOrNull(target)?.let { tv ->
             tv.animate().cancel()
             tv.scaleX = 0.88f
             tv.scaleY = 0.88f
             tv.animate()
-                .scaleX(1.07f)
-                .scaleY(1.07f)
-                .setDuration(260L)
-                .setInterpolator(OvershootInterpolator(2.2f))
+                .scaleX(1.09f)
+                .scaleY(1.09f)
+                .setDuration(250L)
+                .setInterpolator(OvershootInterpolator(2.4f))
                 .withEndAction {
                     tv.animate().scaleX(1.0f).scaleY(1.0f).setDuration(140L).start()
                 }
                 .start()
         }
 
-        if (!animate || prev == target) {
-            visualPos = target.toFloat()
+        val targetX = centerForTab(target)
+        val targetW = widthForTab(target)
+        if (!animate || currentDropCenterX < 0f || prev == target) {
+            currentDropCenterX = targetX
+            currentDropWidth = targetW
             stretchFactor = 0f
             invalidate()
             return
         }
 
-        val startPos = visualPos
-        val endPos = target.toFloat()
+        val startX = currentDropCenterX
+        val distSlots = abs(target - prev).coerceAtLeast(1)
         slideAnimator?.cancel()
         slideAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 420L
-            interpolator = OvershootInterpolator(1.15f)
+            duration = 410L
+            interpolator = OvershootInterpolator(1.12f)
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
-                visualPos = startPos + (endPos - startPos) * t
-                // Liquid surface-tension stretch peaks mid-flight then settles into a plump droplet
+                currentDropCenterX = startX + (targetX - startX) * t
+                currentDropWidth = targetW
                 val rawT = anim.animatedFraction
-                stretchFactor = (kotlin.math.sin(rawT * Math.PI).toFloat()).coerceIn(0f, 1f) *
-                    min(1.0f, abs(endPos - startPos) * 0.45f)
+                stretchFactor = sin(rawT * Math.PI).toFloat().coerceIn(0f, 1f) * min(1.0f, distSlots * 0.42f)
                 invalidate()
             }
             start()
@@ -218,29 +292,36 @@ class LiquidGlassNavBar(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                val count = tabViews.size
-                if (count > 0 && width > 0) {
-                    val slotW = (width - paddingLeft - paddingRight).toFloat() / count
-                    val relX = (event.x - paddingLeft).coerceIn(0f, (width - paddingLeft - paddingRight).toFloat())
-                    var slot = (relX / slotW).toInt().coerceIn(0, count - 1)
-                    if (isRtl) slot = (count - 1) - slot
-                    if (event.actionMasked == MotionEvent.ACTION_MOVE && slot != selectedIndex) {
-                        selectTab(slot, animate = true)
-                        onTabSelected(slot)
-                    }
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && width > 0) {
+            val touchX = event.x
+            var hitIdx = -1
+            for (i in tabViews.indices) {
+                val tv = tabViews[i]
+                val l = row.left + tv.left
+                val r = row.left + tv.right
+                if (touchX >= l && touchX <= r) {
+                    hitIdx = i
+                    break
                 }
+            }
+            if (hitIdx >= 0 && hitIdx != selectedIndex) {
+                selectTab(hitIdx, animate = true)
+                onTabSelected(hitIdx)
             }
         }
         return super.onTouchEvent(event)
     }
 
     private fun updateTabTextColors() {
-        val activeColor = if (isDarkMode) Color.parseColor("#FFFFFF") else Color.parseColor("#064E3B")
-        val inactiveColor = if (isDarkMode) Color.parseColor("#B0C4DE") else Color.parseColor("#475569")
+        val activeColor = if (isDarkMode) Color.parseColor("#FFFFFF") else Color.parseColor("#0F172A")
+        val inactiveColor = if (isDarkMode) Color.parseColor("#CBD5E1") else Color.parseColor("#475569")
         tabViews.forEachIndexed { i, tv ->
             tv.setTextColor(if (i == selectedIndex) activeColor else inactiveColor)
+            tv.setShadowLayer(
+                if (i == selectedIndex) dp(4f) else 0f,
+                0f, dp(1f),
+                if (isDarkMode) Color.parseColor("#8838BDF8") else Color.parseColor("#55FFFFFF")
+            )
         }
     }
 
@@ -251,102 +332,134 @@ class LiquidGlassNavBar(
 
         val corner = h / 2f
 
+        // 0. Subtle bottom neon under-glow beneath the floating dock
+        neonBottomPaint.shader = LinearGradient(
+            0f, h * 0.45f, 0f, h,
+            intArrayOf(Color.TRANSPARENT, if (isDarkMode) Color.parseColor("#5538BDF8") else Color.parseColor("#350EA5E9")),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(RectF(dp(8f), dp(4f), w - dp(8f), h), corner, corner, neonBottomPaint)
+
         // 1. Floating Frosted Liquid-Glass Pill Dock Shell
         shellPaint.shader = LinearGradient(
-            0f, 0f, 0f, h,
-            if (isDarkMode) intArrayOf(Color.parseColor("#D813223A"), Color.parseColor("#E60A1526"))
-            else intArrayOf(Color.parseColor("#E8FFFFFF"), Color.parseColor("#DCF0F7FF")),
-            null,
-            Shader.TileMode.CLAMP
+            0f, 0f, 0f, h - dp(2f),
+            if (isDarkMode) intArrayOf(Color.parseColor("#D813223A"), Color.parseColor("#E80A1424"))
+            else intArrayOf(Color.parseColor("#ECFFFFFF"), Color.parseColor("#E0EEF6FF")),
+            null, Shader.TileMode.CLAMP
         )
-        val shellRect = RectF(dp(2f), dp(2f), w - dp(2f), h - dp(2f))
+        val shellRect = RectF(dp(2f), dp(1.5f), w - dp(2f), h - dp(3f))
         canvas.drawRoundRect(shellRect, corner, corner, shellPaint)
 
-        // Subtle luminous glass rim on the dock shell
         shellBorderPaint.strokeWidth = dp(1.2f)
         shellBorderPaint.shader = LinearGradient(
             0f, 0f, 0f, h,
-            if (isDarkMode) intArrayOf(Color.parseColor("#55FFFFFF"), Color.parseColor("#1838BDF8"))
-            else intArrayOf(Color.parseColor("#CCFFFFFF"), Color.parseColor("#440284C7")),
-            null,
-            Shader.TileMode.CLAMP
+            if (isDarkMode) intArrayOf(Color.parseColor("#66FFFFFF"), Color.parseColor("#2238BDF8"))
+            else intArrayOf(Color.parseColor("#EEFFFFFF"), Color.parseColor("#440284C7")),
+            null, Shader.TileMode.CLAMP
         )
         canvas.drawRoundRect(shellRect, corner, corner, shellBorderPaint)
 
-        // 2. Sliding 3D Water-Droplet Lens under/over the active tab
-        val count = tabViews.size
-        if (count > 0) {
-            val innerW = w - paddingLeft - paddingRight
-            val slotW = innerW / count
-            val rtlPos = if (isRtl) (count - 1 - visualPos) else visualPos
-            val centerX = paddingLeft + (rtlPos + 0.5f) * slotW
-            val centerY = h / 2f
+        // 2. Raised 3D Glass Water-Drop Capsules behind EVERY icon
+        for (i in tabViews.indices) {
+            val tv = tabViews[i]
+            if (tv.width <= 0) continue
+            val cx = row.left + tv.left + tv.width / 2f
+            val cy = (h - dp(2f)) / 2f
+            val cw = tv.width * 0.84f
+            val ch = h - dp(18f)
+            val cr = ch / 2f
+            val capRect = RectF(cx - cw / 2f, cy - ch / 2f, cx + cw / 2f, cy + ch / 2f)
 
-            // Stretch horizontally & slim vertically mid-glide like a real water drop
-            val dropW = slotW * (0.94f + stretchFactor * 0.24f)
-            val dropH = (h - dp(12f)) * (1.0f - stretchFactor * 0.10f)
+            iconCapsulePaint.shader = LinearGradient(
+                capRect.left, capRect.top, capRect.left, capRect.bottom,
+                if (isDarkMode) intArrayOf(Color.parseColor("#24FFFFFF"), Color.parseColor("#0AFFFFFF"))
+                else intArrayOf(Color.parseColor("#99FFFFFF"), Color.parseColor("#22BAE6FD")),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(capRect, cr, cr, iconCapsulePaint)
+
+            iconCapsuleRim.strokeWidth = dp(0.8f)
+            iconCapsuleRim.color = Color.parseColor(if (isDarkMode) "#2AFFFFFF" else "#77FFFFFF")
+            canvas.drawRoundRect(capRect, cr, cr, iconCapsuleRim)
+        }
+
+        // 3. Crystal-Clear 3D Pure Water Droplet Lens on the EXACT selected tab!
+        if (currentDropCenterX >= 0f && currentDropWidth > 0f) {
+            val cx = currentDropCenterX
+            val cy = (h - dp(2f)) / 2f
+            val dropW = currentDropWidth * (0.96f + stretchFactor * 0.24f)
+            val dropH = (h - dp(10f)) * (1.0f - stretchFactor * 0.08f)
             val dropCorner = dropH / 2f
 
-            val dropRect = RectF(
-                centerX - dropW / 2f,
-                centerY - dropH / 2f,
-                centerX + dropW / 2f,
-                centerY + dropH / 2f
-            )
+            val dropRect = RectF(cx - dropW / 2f, cy - dropH / 2f, cx + dropW / 2f, cy + dropH / 2f)
 
-            // Soft cyan/emerald caustic glow under the water droplet
-            dropGlowPaint.shader = RadialGradient(
-                centerX, centerY + dp(2f), max(1f, dropW * 0.65f),
-                intArrayOf(
-                    if (isDarkMode) Color.parseColor("#5510B981") else Color.parseColor("#440EA5E9"),
-                    Color.TRANSPARENT
-                ),
-                null,
-                Shader.TileMode.CLAMP
+            // 3A. Soft 3D elevation shadow beneath the water droplet
+            dropShadowPaint.shader = RadialGradient(
+                cx, cy + dp(4f), max(1f, dropW * 0.62f),
+                intArrayOf(Color.parseColor(if (isDarkMode) "#66000000" else "#330F172A"), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(
-                RectF(dropRect.left - dp(4f), dropRect.top - dp(2f), dropRect.right + dp(4f), dropRect.bottom + dp(4f)),
-                dropCorner + dp(4f), dropCorner + dp(4f),
-                dropGlowPaint
+                RectF(dropRect.left - dp(2f), dropRect.top + dp(2f), dropRect.right + dp(2f), dropRect.bottom + dp(5f)),
+                dropCorner, dropCorner, dropShadowPaint
             )
 
-            // Main translucent refracting water-droplet body (iOS 26 Liquid Glass)
+            // 3B. Pure Crystal-Clear Water Body (ice-white + sky-glass refraction, ZERO green!)
             dropFillPaint.shader = LinearGradient(
                 dropRect.left, dropRect.top, dropRect.left, dropRect.bottom,
                 if (isDarkMode) intArrayOf(
-                    Color.parseColor("#66E0F2FE"),
-                    Color.parseColor("#4038BDF8"),
-                    Color.parseColor("#5510B981")
+                    Color.parseColor("#88FFFFFF"),
+                    Color.parseColor("#33E0F2FE"),
+                    Color.parseColor("#18BAE6FD"),
+                    Color.parseColor("#4DFFFFFF")
                 ) else intArrayOf(
-                    Color.parseColor("#BBFFFFFF"),
-                    Color.parseColor("#6638BDF8"),
-                    Color.parseColor("#5510B981")
+                    Color.parseColor("#E6FFFFFF"),
+                    Color.parseColor("#66E0F2FE"),
+                    Color.parseColor("#33BAE6FD"),
+                    Color.parseColor("#B3FFFFFF")
                 ),
-                floatArrayOf(0f, 0.52f, 1f),
+                floatArrayOf(0f, 0.35f, 0.72f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropFillPaint)
 
-            // Specular bright glass border around droplet
-            dropRimPaint.strokeWidth = dp(1.35f)
+            // 3C. Crisp 3D Glass Rim (bright white top + sky caustic bottom)
+            dropRimPaint.strokeWidth = dp(1.5f)
             dropRimPaint.shader = LinearGradient(
                 dropRect.left, dropRect.top, dropRect.left, dropRect.bottom,
                 intArrayOf(
-                    Color.parseColor("#DDFFFFFF"),
-                    Color.parseColor("#44BAE6FD"),
-                    Color.parseColor("#88A7F3D0")
+                    Color.parseColor("#F5FFFFFF"),
+                    Color.parseColor("#55FFFFFF"),
+                    Color.parseColor("#CCBAE6FD")
                 ),
-                null,
-                Shader.TileMode.CLAMP
+                null, Shader.TileMode.CLAMP
             )
             canvas.drawRoundRect(dropRect, dropCorner, dropCorner, dropRimPaint)
 
-            // Top-left bright water specular highlight curve (signature droplet shine!)
-            dropSpecPaint.color = Color.argb(if (isDarkMode) 205 else 235, 255, 255, 255)
-            dropSpecPaint.strokeWidth = dp(2.0f)
-            val shineY = dropRect.top + dp(4.5f)
-            val shineHalf = dropW * 0.28f
-            canvas.drawLine(centerX - shineHalf, shineY, centerX + shineHalf * 0.65f, shineY, dropSpecPaint)
+            // 3D. Glossy Top-Left Specular Water Dome Reflection (gives the unmistakable 3D pure water drop look!)
+            dropSpecPaint.shader = LinearGradient(
+                cx - dropW * 0.32f, dropRect.top + dp(2f), cx - dropW * 0.32f, dropRect.top + dp(11f),
+                intArrayOf(Color.argb(if (isDarkMode) 220 else 245, 255, 255, 255), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            val glossRect = RectF(
+                dropRect.left + dp(7f),
+                dropRect.top + dp(2.5f),
+                dropRect.right - dp(7f),
+                dropRect.top + dp(12.5f)
+            )
+            canvas.drawRoundRect(glossRect, dp(6f), dp(6f), dropSpecPaint)
+
+            // Tiny bright sparkle dot on top-left curve
+            dropSpecPaint.shader = null
+            dropSpecPaint.color = Color.argb(240, 255, 255, 255)
+            canvas.drawCircle(dropRect.left + dp(11f), dropRect.top + dp(7f), dp(2.1f), dropSpecPaint)
+
+            // 3E. Bottom Inner Caustic Light Bounce (water refraction at bottom edge)
+            dropCausticPaint.strokeWidth = dp(1.8f)
+            dropCausticPaint.color = Color.argb(if (isDarkMode) 175 else 210, 186, 230, 253)
+            val causticY = dropRect.bottom - dp(3.5f)
+            canvas.drawLine(cx - dropW * 0.24f, causticY, cx + dropW * 0.24f, causticY, dropCausticPaint)
         }
 
         super.onDraw(canvas)

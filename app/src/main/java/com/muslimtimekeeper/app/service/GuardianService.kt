@@ -225,6 +225,7 @@ class GuardianService : Service() {
                 }
                 overlay.hide()
             }
+            "ACTION_BAN_UNLOCKED" -> { store.prayerBanUntilMs = 0L; overlay.hide() }
             "ACTION_BEDTIME_UNLOCKED" -> {
                 bedtimeUnlockedUntil = System.currentTimeMillis() + (60 * 60_000L)
                 overlay.hide()
@@ -710,6 +711,24 @@ class GuardianService : Service() {
         }
 
         val fg = getForegroundPackage()
+
+        // 0. 4-Hour Prayer Accountability Phone Ban (Allows Emergency Calls & Parent PIN)
+        val banRem = store.prayerBanUntilMs - System.currentTimeMillis()
+        if (banRem > 0L) {
+            if (isAllowedCallPackage(fg)) {
+                overlay.hide()
+            } else {
+                val hrs = banRem / 3600000L
+                val mins = (banRem % 3600000L) / 60000L
+                val reason = if (store.isArabic)
+                    "⛔ تم تفعيل تبنيد الهاتف لمدة 4 ساعات بسبب التقصير في الصلاة.\nالمتبقي: ${hrs} س ${mins} د — استغفر الله وحافظ على صلاتك."
+                else
+                    "⛔ 4-Hour Phone Ban active due to missed prayer.\nRemaining: ${hrs}h ${mins}m."
+                enforceLockOverlay("PRAYER_BAN", reason, banRem)
+            }
+            tickCounter++
+            return
+        }
 
         // 1. Bedtime Lock (Allows Emergency Phone Calls Only)
         if (store.bedtimeEnabled &&

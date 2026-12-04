@@ -277,6 +277,80 @@ class MainActivity : AppCompatActivity() {
         setStroke(dp(1), if (borderHex != null) Color.parseColor(borderHex) else borderCol())
     }
 
+    private fun showCurvedNeonDialog(
+        title: String,
+        message: String,
+        neonHex: String = "#38BDF8",
+        positiveText: String,
+        negativeText: String? = null,
+        onPositive: () -> Unit
+    ) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, neonHex, 26)
+        }
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 17f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(neonHex))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(10))
+        })
+        box.addView(TextView(this).apply {
+            text = message
+            textSize = 14f; setTextColor(textPrimary())
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            setPadding(0, 0, 0, dp(18))
+        })
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        }
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(negativeText != null).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val bPos = TextView(this).apply {
+            text = positiveText; gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = gradientBg(neonHex, "#0284C7", 16)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            setOnClickListener { dlg.dismiss(); onPositive() }
+        }
+        btnRow.addView(bPos)
+        if (negativeText != null) {
+            val bNeg = TextView(this).apply {
+                text = negativeText; gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD)
+                setTextColor(textPrimary())
+                background = gradientBg(btnNeutralBg(), btnNeutralBg(), 16)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) }
+                setOnClickListener { dlg.dismiss() }
+            }
+            btnRow.addView(bNeg)
+        }
+        box.addView(btnRow)
+        dlg.show()
+    }
+
+    private fun activateFourHourPrayerBan(prayerLabel: String) {
+        val banMs = 4L * 60L * 60L * 1000L
+        store.prayerBanUntilMs = System.currentTimeMillis() + banMs
+        val reason = if (store.isArabic)
+            "⛔ تم تفعيل تبنيد الهاتف لمدة 4 ساعات بسبب التقصير في صلاة $prayerLabel.\nاستغفر الله واقضِ صلاتك وحافظ على مواقيتك."
+        else
+            "⛔ 4-Hour Phone Ban activated due to missed $prayerLabel prayer."
+        try {
+            startActivity(Intent(this, LockOverlayActivity::class.java).apply {
+                putExtra("LOCK_MODE", "PRAYER_BAN")
+                putExtra("LOCK_REASON", reason)
+                putExtra("DURATION_MS", banMs)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+        } catch (_: Exception) { }
+    }
+
     private fun gradientBg(c1: String, c2: String, radius: Int = 20): GradientDrawable = GradientDrawable(
         GradientDrawable.Orientation.TL_BR,
         intArrayOf(Color.parseColor(c1), Color.parseColor(c2))
@@ -3049,9 +3123,20 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this@MainActivity, if (ar) "تم إنجاز هذه الصلاة وإقفالها ✓" else "Already completed & locked ✓", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    store.setPrayerTaskStatus(statusScopeKey, pKey, "done")
-                    vibrateDhikr(true)
-                    renderTab(3)
+                    showCurvedNeonDialog(
+                        title = if (ar) "🤲 الأمانة والصدق مع الله ✨" else "🤲 Honesty Before Allah ✨",
+                        message = if (ar)
+                            "تذكّر أن الله يراك ويعلم ما في قلبك 🤍\nلا تسجّل أنك صليت «صلاة $pLoc» إلا إذا أدّيتها فعلًا بخشوع وإتقان، ولا تخدع نفسك."
+                        else
+                            "Remember Allah sees you 🤍 Only mark $pLoc Prayer as done if you truly prayed it.",
+                        neonHex = "#10B981",
+                        positiveText = if (ar) "✅ نعم، صليت بحمد الله" else "✅ Yes, I prayed",
+                        negativeText = if (ar) "❌ لم أصلِّ بعد" else "❌ Not yet"
+                    ) {
+                        store.setPrayerTaskStatus(statusScopeKey, pKey, "done")
+                        vibrateDhikr(true)
+                        renderTab(3)
+                    }
                 }
             }
             val btnPMiss = TextView(this).apply {
@@ -3064,10 +3149,27 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام الصلاة ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    val next = if (pMissed) "" else "missed"
-                    store.setPrayerTaskStatus(statusScopeKey, pKey, next)
-                    vibrateDhikr(false)
-                    renderTab(3)
+                    if (pMissed) {
+                        store.setPrayerTaskStatus(statusScopeKey, pKey, "")
+                        vibrateDhikr(false)
+                        renderTab(3)
+                    } else {
+                        showCurvedNeonDialog(
+                            title = if (ar) "⛔ تفعيل تبنيد الهاتف 4 ساعات!" else "⛔ Activate 4-Hour Phone Ban!",
+                            message = if (ar)
+                                "تسجيل التقصير في صلاة $pLoc سيفعّل «تبنيد الهاتف لمدة 4 ساعات كاملة» فورًا للتأديب والانضباط! 🕌⚠️\nهل تؤكد أنك لم تصلِّ؟"
+                            else
+                                "Marking $pLoc Prayer as missed will activate a 4-Hour Phone Ban immediately! Confirm?",
+                            neonHex = "#EF4444",
+                            positiveText = if (ar) "⛔ نعم، فعّل تبنيد 4 ساعات" else "⛔ Activate 4h Ban",
+                            negativeText = if (ar) "🕌 سأقوم أصلي الآن" else "🕌 I will pray now"
+                        ) {
+                            store.setPrayerTaskStatus(statusScopeKey, pKey, "missed")
+                            vibrateDhikr(false)
+                            renderTab(3)
+                            activateFourHourPrayerBan(pLoc)
+                        }
+                    }
                 }
             }
             pRow.addView(btnPDone); pRow.addView(btnPMiss)

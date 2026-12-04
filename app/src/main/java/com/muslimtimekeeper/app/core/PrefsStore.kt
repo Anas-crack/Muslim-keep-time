@@ -480,4 +480,12 @@ class PrefsStore(context: Context) {
         saveAppRules(rules)
         return true
     }
+
+    var prayerBanUntilMs: Long
+        get() = sp.getLong("prayer_ban_until_ms", 0L)
+        set(v) = sp.edit().putLong("prayer_ban_until_ms", v).apply()
+
+    var scheduleWarnedDate: String
+        get() = sp.getString("schedule_warned_date", "") ?: ""
+        set(v) = sp.edit().putString("schedule_warned_date", v).apply()
 }

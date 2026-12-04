@@ -161,6 +161,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 "PRAYER_LOCK" -> "🕌  $reason"
                 "ADHKAR_LOCK" -> if (ar) "📿  أذكار بعد الصلاة" else "📿  Post-Prayer Adhkar"
                 "BEDTIME_LOCK" -> if (ar) "🌙  وضع النوم التلقائي" else "🌙  Bedtime Lock"
+                "PRAYER_BAN" -> if (ar) "⛔  تبنيد الهاتف 4 ساعات" else "⛔  4-Hour Phone Ban"
                 "APP_BLOCKED" -> Strings.get(ar, "app_blocked_title")
                 else -> Strings.get(ar, "phone_locked_title")
             }
@@ -367,6 +368,7 @@ class LockOverlayActivity : AppCompatActivity() {
                         "PRAYER_LOCK" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_PRAYER_UNLOCKED" })
                         "ADHKAR_LOCK" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_ADHKAR_COMPLETED" })
                         "BEDTIME_LOCK" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_BEDTIME_UNLOCKED" })
+                        "PRAYER_BAN" -> startService(Intent(this@LockOverlayActivity, GuardianService::class.java).apply { action = "ACTION_BAN_UNLOCKED" })
                         "PHONE_LOCK" -> {
                             store.isPhoneLockedToday = false
                             store.lockReason = ""
@@ -383,7 +385,7 @@ class LockOverlayActivity : AppCompatActivity() {
         root.addView(pinInput)
         root.addView(btnUnlock)
 
-        if (mode == "PHONE_LOCK" || mode == "PRAYER_LOCK" || mode == "ADHKAR_LOCK" || mode == "BEDTIME_LOCK") {
+        if (mode == "PHONE_LOCK" || mode == "PRAYER_LOCK" || mode == "ADHKAR_LOCK" || mode == "BEDTIME_LOCK" || mode == "PRAYER_BAN") {
             val btnCalls = Button(this).apply {
                 text = Strings.get(ar, "open_calls")
                 background = roundedBg("#0EA5E9", "#0284C7", 14f)
