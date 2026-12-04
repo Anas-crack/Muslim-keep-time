@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
+import android.os.Build
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
@@ -187,6 +188,8 @@ class LiquidGlassNavBar(
     private val iconCapsulePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val iconCapsuleRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val dropFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val agslDropletShader: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LiquidGlassShader.createDropletShader() else null
+    private val agslPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dropRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val dropEdgeRefractPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val dropSpecPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -538,7 +541,28 @@ class LiquidGlassNavBar(
             )
             val dropW = dropRect.width()
 
-            // 3A. Ultra-Pure 95% Crystal-Clear Water Body (transparent center + Fresnel glass edge only!)
+            // 3A. Real GPU AGSL Liquid-Glass Water-Droplet Shader (Android 13+ API 33+), with Crystal Canvas fallback!
+            val usedAgsl = LiquidGlassShader.applyDropletShader(
+                paint = agslPaint,
+                shaderObj = agslDropletShader,
+                cx = midX,
+                cy = cy,
+                halfW = dropW / 2f,
+                halfH = dropH / 2f,
+                corner = dropCorner,
+                isDarkMode = isDarkMode,
+                fingerX = fingerX,
+                fingerY = fingerY,
+                fingerDown = fingerDown
+            )
+            if (usedAgsl) {
+                canvas.drawRoundRect(
+                    RectF(dropRect.left - dp(2f), dropRect.top - dp(2f), dropRect.right + dp(2f), dropRect.bottom + dp(2f)),
+                    dropCorner + dp(2f), dropCorner + dp(2f),
+                    agslPaint
+                )
+            } else {
+            // Fallback Ultra-Pure 95% Crystal-Clear Water Body (Android 8-12)
             dropFillPaint.shader = RadialGradient(
                 midX, cy, max(1f, dropW * 0.56f),
                 if (isDarkMode) intArrayOf(
@@ -605,6 +629,7 @@ class LiquidGlassNavBar(
             dropCausticPaint.strokeWidth = dp(1.6f)
             dropCausticPaint.color = Color.argb(if (isDarkMode) 210 else 235, 224, 242, 254)
             canvas.drawLine(midX - dropW * 0.22f, dropRect.bottom - dp(2.8f), midX + dropW * 0.22f, dropRect.bottom - dp(2.8f), dropCausticPaint)
+            }
         }
 
         super.onDraw(canvas)
