@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var contentContainer: FrameLayout
     private lateinit var navButtons: List<TextView>
     private var liquidNavBar: LiquidGlassNavBar? = null
+    private var permissionsGateSkipped = false
     private var waterRippleOverlay: WaterRippleOverlay? = null
     private lateinit var lockStatusChip: TextView
 
@@ -1189,7 +1190,7 @@ class MainActivity : AppCompatActivity() {
             },
             PermRow(
                 if (ar) "2. الوصول لإحصائيات الاستخدام" else "2. Usage Access",
-                if (ar) "ضروري لحساب وقت التطبيقات وتطبيق الحدود اليومية." else "Required for App Limits & Usage Reports.",
+                if (ar) "لو ظهر «إعداد محظور»: اضغط زر (فك الحظر) أسفل ← الثلاث نقاط (⋮) ← السماح بالإعدادات المحظورة، ثم ارجع وفعّله." else "If Restricted: tap Unlock below → 3 dots (⋮) → Allow restricted settings, then enable.",
                 hasUsagePerm()
             ) {
                 try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
@@ -1207,9 +1208,12 @@ class MainActivity : AppCompatActivity() {
                 hasBatteryIgnorePerm()
             ) {
                 try {
-                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                    val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                    startActivity(i)
                 } catch (_: Exception) {
-                    try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) { }
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) { }
                 }
             }
         )
@@ -1275,6 +1279,33 @@ class MainActivity : AppCompatActivity() {
             }
         }
         col.addView(checkBtn)
+
+        val appInfoBtn = TextView(this).apply {
+            text = if (ar) "🔓 فك حظر الإعدادات المحظورة (معلومات التطبيق ← ⋮)" else "🔓 Unlock Restricted Settings (App Info → ⋮)"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#D97706", "#F59E0B", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) { }
+            }
+        }
+        col.addView(appInfoBtn)
+
+        val skipBtn = TextView(this).apply {
+            text = if (ar) "⏭️ دخول للتطبيق الآن (تفعيل الباقي لاحقًا)" else "⏭️ Enter App Now (Enable Rest Later)"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textMuted()); gravity = Gravity.CENTER
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 16)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener {
+                permissionsGateSkipped = true
+                renderTab(0)
+            }
+        }
+        col.addView(skipBtn)
         scroll.addView(col)
         return scroll
     }
@@ -1290,7 +1321,7 @@ class MainActivity : AppCompatActivity() {
         if (index != 4) selectedPrayerKey = null
         currentTab = index
         liveTimerTv = null; livePctTv = null; liveBar = null; liveMosqueSky = null
-        if (!areAllRequiredPermissionsGranted()) {
+        if (!permissionsGateSkipped && !areAllRequiredPermissionsGranted()) {
             liquidNavBar?.visibility = View.GONE
             contentContainer.removeAllViews()
             contentContainer.addView(buildPermissionsGateView())

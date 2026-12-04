@@ -121,7 +121,16 @@ object UpdateManager {
             if (code in 300..399 && loc.contains("/releases/tag/")) {
                 val tag = loc.substringAfter("/releases/tag/").substringBefore("?").trim()
                 if (tag.isNotEmpty()) {
-                    val apkUrl = "https://github.com/$cleanRepo/releases/download/$tag/app-debug.apk"
+                    var apkUrl = "https://github.com/$cleanRepo/releases/download/$tag/app-debug.apk"
+                    try {
+                        val (_, assetsHtml) = fetchJsonText("https://github.com/$cleanRepo/releases/expanded_assets/$tag")
+                        if (!assetsHtml.isNullOrBlank()) {
+                            val m = Regex("href=\"(/[^\"]+\.apk)\"").find(assetsHtml)
+                            if (m != null) {
+                                apkUrl = "https://github.com" + m.groupValues[1]
+                            }
+                        }
+                    } catch (_: Exception) { }
                     ReleaseInfo(tag, apkUrl, "")
                 } else null
             } else null
@@ -238,8 +247,24 @@ object UpdateManager {
                 }
             }
             conn.disconnect()
-            if (!outFile.exists() || outFile.length() < 100_000L) {
-                return Pair(false, "Downloaded file too small")
+            val isValidApk = outFile.exists() && outFile.length() >= 200_000L && run {
+                try {
+                    val hdr = ByteArray(2)
+                    outFile.inputStream().use { it.read(hdr) }
+                    hdr[0] == 'P'.code.toByte() && hdr[1] == 'K'.code.toByte()
+                } catch (_: Exception) { false }
+            }
+            if (!isValidApk) {
+                // Automatic browser fallback so updates NEVER get stuck!
+                try {
+                    val bIntent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(bIntent)
+                    return Pair(true, null)
+                } catch (_: Exception) {
+                    return Pair(false, "Downloaded file invalid (${outFile.length()} bytes)")
+                }
             }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
