@@ -482,10 +482,10 @@ class PrefsStore(context: Context) {
     }
 
     var prayerBanUntilMs: Long
-        get() = sp.getLong("prayer_ban_until_ms", 0L)
-        set(v) = sp.edit().putLong("prayer_ban_until_ms", v).apply()
+        get() = prefs.getLong("prayer_ban_until_ms", 0L)
+        set(v) = prefs.edit().putLong("prayer_ban_until_ms", v).apply()
 
     var scheduleWarnedDate: String
-        get() = sp.getString("schedule_warned_date", "") ?: ""
-        set(v) = sp.edit().putString("schedule_warned_date", v).apply()
+        get() = prefs.getString("schedule_warned_date", "") ?: ""
+        set(v) = prefs.edit().putString("schedule_warned_date", v).apply()
 }
