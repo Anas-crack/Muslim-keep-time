@@ -255,4 +255,65 @@ object MuslimAiEngine {
             "🔍 Could not retrieve an exact answer right now. Please check your connection and try rephrasing."
         }
     }
+
+    fun evaluatePrayerExcuse(excuse: String, isAr: Boolean): Pair<Boolean, String> {
+        val raw = excuse.trim()
+        if (raw.length < 3) {
+            return false to (if (isAr) "❌ لم تكتب عذرًا واضحًا — تم تفعيل تبنيد الهاتف 4 ساعات." else "❌ No clear excuse provided — 4-Hour Phone Ban activated.")
+        }
+        val n = normalize(raw)
+
+        val rejectKeys = listOf(
+            "لعب", "ببجي", "فورتنايت", "كوره", "ماتش", "فيلم", "مسلسل", "يوتيوب", "تيك توك",
+            "فيسبوك", "كسل", "مكسل", "ماليش مزاج", "زهقان", "نسيت عشان بلعب", "موبايل", "تلفزيون",
+            "game", "gaming", "lazy", "bored", "movie", "youtube", "tiktok"
+        )
+        if (rejectKeys.any { n.contains(it) }) {
+            return false to (if (isAr)
+                "❌ هذا ليس عذرًا مقبولًا لترك الصلاة (اللعب أو الكسل لا يُبيح تأخير الصلاة) — تم تفعيل تبنيد الهاتف 4 ساعات للانضباط."
+            else
+                "❌ Entertainment or laziness is not a valid excuse to miss prayer — 4-Hour Phone Ban activated.")
+        }
+
+        val acceptKeys = listOf(
+            "درس", "مدرس", "حصه", "مدرسه", "امتحان", "كليه", "جامعه", "مريض", "تعبان", "مرض",
+            "مستشفي", "دكتور", "عمليه", "نسيت", "نسيان", "نوم غير متعمد", "نمت غصب", "سفر", "مواصلات",
+            "طوارئ", "ظرف طارئ", "lesson", "teacher", "class", "exam", "sick", "hospital", "forgot", "overslept", "travel"
+        )
+        if (acceptKeys.any { n.contains(it) }) {
+            return true to (if (isAr)
+                "✅ عذر مقبول (لن يتم تبنيد الهاتف ولن تنقص نسبتك) 🤍
+تذكير: بادر بأداء الصلاة فور انتهاء الدرس أو زوال العذر مباشرة، قال ﷺ: «من نسي صلاة أو نام عنها فكفارتها أن يصليها إذا ذكرها»."
+            else
+                "✅ Excuse accepted (No phone ban & no score penalty) 🤍
+Please pray immediately as soon as your lesson/excuse ends.")
+        }
+
+        // Ask live online AI to judge custom excuse fairly
+        if (hasInternet()) {
+            val judgePrompt = if (isAr)
+                "أنت قاضٍ إسلامي رحيم ومنضبط لتطبيق مراقبة صلاة للطلاب. طالب كتب هذا العذر لتأخره عن الصلاة: «$raw». هل هذا عذر حقيقي مقبول (مثل درس مع مدرس، مرض، نسيان غير متعمد، ظرف قهري) أم تهاون وكسل؟ ابدأ ردك بكلمة ACCEPT إذا كان العذر مقبولًا، أو كلمة REJECT إذا كان تهاونًا، ثم اكتب نصيحة قصيرة من سطرين."
+            else
+                "A student gave this excuse for delaying prayer: '$raw'. Start your reply with ACCEPT if it is a genuine excuse (class/teacher, sickness, genuine forgetfulness, emergency) or REJECT if it is negligence/laziness, followed by a brief 2-line advice."
+            val aiResp = askOnlineAi(judgePrompt, isAr)
+            if (!aiResp.isNullOrBlank()) {
+                val accepted = aiResp.uppercase().contains("ACCEPT") && !aiResp.uppercase().startsWith("REJECT")
+                val cleanMsg = aiResp.replace("ACCEPT:", "").replace("ACCEPT", "").replace("REJECT:", "").replace("REJECT", "").trim()
+                return if (accepted) {
+                    true to (if (isAr) "✅ تم قبول العذر بواسطة مسلم AI:
+$cleanMsg" else "✅ Excuse accepted by Muslim AI:
+$cleanMsg")
+                } else {
+                    false to (if (isAr) "❌ لم يقبل مسلم AI هذا العذر (تم تفعيل التبنيد 4 ساعات):
+$cleanMsg" else "❌ Excuse rejected by Muslim AI (4h ban activated):
+$cleanMsg")
+                }
+            }
+        }
+
+        return false to (if (isAr)
+            "❌ لم يتم التحقق من العذر (أو لا يوجد اتصال إنترنت) — يُرجى كتابة عذر واضح (مثل: في الدرس / مريض / نسيان)."
+        else
+            "❌ Could not verify excuse — please provide a clear valid excuse.")
+    }
 }

@@ -3268,8 +3268,10 @@ class MainActivity : AppCompatActivity() {
         val pctScopeKey = if (selectedScheduleDay == todayDow) today else "${today}_dow_$selectedScheduleDay"
         val prayerKeys6 = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Salawat100")
         val donePrayersCount = prayerKeys6.count { store.getPrayerTaskStatus(pctScopeKey, it) == "done" }
+        val excusedPrayersCount = prayerKeys6.count { store.getPrayerTaskStatus(pctScopeKey, it) == "excused" }
         val doneCustomCount = dayItemsForPct.count { it.statusDate == today && it.statusState == "done" }
-        val totalDayTasks = 6 + dayItemsForPct.size
+        val excusedCustomCount = dayItemsForPct.count { it.statusDate == today && it.statusState == "excused" }
+        val totalDayTasks = maxOf(1, (6 - excusedPrayersCount) + (dayItemsForPct.size - excusedCustomCount))
         val doneDayTasks = donePrayersCount + doneCustomCount
         val dayPct = if (totalDayTasks > 0) (doneDayTasks * 100) / totalDayTasks else 0
         if (selectedScheduleDay == todayDow) {
@@ -3376,6 +3378,7 @@ class MainActivity : AppCompatActivity() {
             val pStatus = store.getPrayerTaskStatus(statusScopeKey, pKey)
             val pDone = (pStatus == "done")
             val pMissed = (pStatus == "missed")
+            val pExcused = (pStatus == "excused")
             val pLoc = PrayerCalculator.localizedName(pKey, ar)
 
             val pRow = LinearLayout(this).apply {
@@ -3391,6 +3394,7 @@ class MainActivity : AppCompatActivity() {
             pInfo.addView(TextView(this).apply {
                 text = when {
                     pDone -> "✅ " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
+                    pExcused -> "🟡 " + (if (ar) "صلاة $pLoc (معذور — لا تنقص نسبتك)" else "$pLoc Prayer (Excused)")
                     pMissed -> "❌ " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
                     else -> "🕌 " + (if (ar) "صلاة $pLoc" else "$pLoc Prayer")
                 }
@@ -3398,6 +3402,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 14f; setTypeface(null, Typeface.BOLD)
                 setTextColor(when {
                     pDone -> Color.parseColor("#10B981")
+                    pExcused -> Color.parseColor("#F59E0B")
                     pMissed -> Color.parseColor("#EF4444")
                     else -> textPrimary()
                 })
@@ -3444,26 +3449,101 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام الصلاة ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    if (pMissed) {
+                    if (pMissed || pExcused) {
                         store.setPrayerTaskStatus(statusScopeKey, pKey, "")
                         vibrateDhikr(false)
                         renderTab(3)
                     } else {
-                        showCurvedNeonDialog(
-                            title = if (ar) "⛔ تفعيل تبنيد الهاتف 4 ساعات!" else "⛔ Activate 4-Hour Phone Ban!",
-                            message = if (ar)
-                                "تسجيل التقصير في صلاة $pLoc سيفعّل «تبنيد الهاتف لمدة 4 ساعات كاملة» فورًا للتأديب والانضباط! 🕌⚠️\nهل تؤكد أنك لم تصلِّ؟"
-                            else
-                                "Marking $pLoc Prayer as missed will activate a 4-Hour Phone Ban immediately! Confirm?",
-                            neonHex = "#EF4444",
-                            positiveText = if (ar) "⛔ نعم، فعّل تبنيد 4 ساعات" else "⛔ Activate 4h Ban",
-                            negativeText = if (ar) "🕌 سأقوم أصلي الآن" else "🕌 I will pray now"
-                        ) {
-                            store.setPrayerTaskStatus(statusScopeKey, pKey, "missed")
-                            vibrateDhikr(false)
-                            renderTab(3)
-                            activateFourHourPrayerBan(pLoc)
+                        val exBox = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(20), dp(18), dp(20), dp(16))
+                            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
                         }
+                        exBox.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "🕌 هل تأخرت عن صلاة $pLoc لعذر؟" else "🕌 Excuse for $pLoc Prayer?"
+                            textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+                            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+                        })
+                        exBox.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "اكتب عذرك ليقيّمه «مسلم AI» (مثل: في الدرس وقت الأذان / مريض / نسيان)، أو اختر عدم وجود عذر لتفعيل التبنيد 4 ساعات فورًا:" else "Enter your excuse for Muslim AI to evaluate, or trigger the 4h ban immediately:"
+                            textSize = 12.5f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
+                        })
+                        val exInput = EditText(this@MainActivity).apply {
+                            hint = if (ar) "اكتب السبب هنا (مثال: كنت في الدرس وقت الأذان)..." else "Write your reason..."
+                            setTextColor(textPrimary()); setHintTextColor(textMuted())
+                            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+                            setPadding(dp(12), dp(9), dp(12), dp(9))
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                        }
+                        val quickRow = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                        }
+                        listOf("في الدرس وقت الأذان", "مريض أو متعب", "نسيان غير متعمد").forEach { qEx ->
+                            quickRow.addView(TextView(this@MainActivity).apply {
+                                text = qEx; textSize = 10.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                background = gradientBg("#0284C7", "#0EA5E9", 12)
+                                setPadding(dp(8), dp(5), dp(8), dp(5))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) }
+                                setOnClickListener { exInput.setText(qEx) }
+                            })
+                        }
+                        exBox.addView(quickRow)
+                        exBox.addView(exInput)
+
+                        val exDlg = AlertDialog.Builder(this@MainActivity).setView(exBox).create()
+                        exDlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+                        val bEval = TextView(this@MainActivity).apply {
+                            text = if (ar) "🤖 تقييم العذر بـ مسلم AI" else "🤖 Evaluate Excuse with Muslim AI"
+                            gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                            background = gradientBg("#059669", "#10B981", 16)
+                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                            setOnClickListener {
+                                val reasonTxt = exInput.text.toString().trim()
+                                exDlg.dismiss()
+                                Toast.makeText(this@MainActivity, if (ar) "⏳ مسلم AI يقيّم عذرك..." else "⏳ Evaluating excuse...", Toast.LENGTH_SHORT).show()
+                                Thread {
+                                    val (accepted, verdictMsg) = MuslimAiEngine.evaluatePrayerExcuse(reasonTxt, ar)
+                                    uiHandler.post {
+                                        if (accepted) {
+                                            store.setPrayerTaskStatus(statusScopeKey, pKey, "excused")
+                                            renderTab(3)
+                                            showCurvedNeonDialog(
+                                                title = if (ar) "✅ عذر مقبول — معذور" else "✅ Excuse Accepted",
+                                                message = verdictMsg,
+                                                neonHex = "#10B981",
+                                                positiveText = if (ar) "🤲 سأصليها فور انتهاء العذر" else "🤲 Understood"
+                                            ) { }
+                                        } else {
+                                            store.setPrayerTaskStatus(statusScopeKey, pKey, "missed")
+                                            vibrateDhikr(false)
+                                            renderTab(3)
+                                            Toast.makeText(this@MainActivity, verdictMsg, Toast.LENGTH_LONG).show()
+                                            activateFourHourPrayerBan(pLoc)
+                                        }
+                                    }
+                                }.start()
+                            }
+                        }
+                        val bNoExcuse = TextView(this@MainActivity).apply {
+                            text = if (ar) "⛔ لم أصلِّ بدون عذر (تبنيد 4 ساعات فورًا)" else "⛔ No Excuse (Instant 4h Ban)"
+                            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                            background = gradientBg("#DC2626", "#EF4444", 16)
+                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                            setOnClickListener {
+                                exDlg.dismiss()
+                                store.setPrayerTaskStatus(statusScopeKey, pKey, "missed")
+                                vibrateDhikr(false)
+                                renderTab(3)
+                                activateFourHourPrayerBan(pLoc)
+                            }
+                        }
+                        exBox.addView(bEval)
+                        exBox.addView(bNoExcuse)
+                        exDlg.show()
                     }
                 }
             }
@@ -3554,6 +3634,7 @@ class MainActivity : AppCompatActivity() {
                 val curStatus = if (item.statusDate == today) item.statusState else ""
                 val isDone = (curStatus == "done")
                 val isMissed = (curStatus == "missed")
+                val isExcused = (curStatus == "excused")
 
                 val itemCard = makeCard()
                 val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -3575,6 +3656,7 @@ class MainActivity : AppCompatActivity() {
                 infoCol.addView(TextView(this).apply {
                     text = when {
                         isDone -> "✅ ${item.title}"
+                        isExcused -> "🟡 ${item.title} " + (if (ar) "(معذور — المدرس غاب/ظرف)" else "(Excused)")
                         isMissed -> "❌ ${item.title}"
                         else -> item.title
                     }
@@ -3582,6 +3664,7 @@ class MainActivity : AppCompatActivity() {
                     textSize = 15.5f; setTypeface(null, Typeface.BOLD)
                     setTextColor(when {
                         isDone -> Color.parseColor("#10B981")
+                        isExcused -> Color.parseColor("#F59E0B")
                         isMissed -> Color.parseColor("#EF4444")
                         else -> textPrimary()
                     })
@@ -3620,17 +3703,65 @@ class MainActivity : AppCompatActivity() {
                             Toast.makeText(this@MainActivity, if (ar) "لا يمكن التغيير بعد إتمام المهمة ✓" else "Locked once completed ✓", Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
-                        val nextState = if (isMissed) "" else "missed"
-                        val updated = store.getScheduleItems().map {
-                            if (it.id == item.id) it.copy(
-                                doneDate = "",
-                                statusDate = if (nextState.isEmpty()) "" else today,
-                                statusState = nextState
-                            ) else it
+                        if (isMissed || isExcused) {
+                            val updated = store.getScheduleItems().map {
+                                if (it.id == item.id) it.copy(doneDate = "", statusDate = "", statusState = "") else it
+                            }
+                            store.saveScheduleItems(updated)
+                            vibrateDhikr(false)
+                            renderTab(3)
+                        } else {
+                            val tBox = LinearLayout(this@MainActivity).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(dp(20), dp(18), dp(20), dp(16))
+                                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#F59E0B", 26)
+                            }
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "📝 سبب عدم إتمام «${item.title}»" else "📝 Reason for «${item.title}»"
+                                textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F59E0B"))
+                                gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+                            })
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "اختر السبب بصدق 🤍: إذا كان المدرس غاب أو اعتذر لن تقل نسبتك المئوية أبدًا!" else "Choose honestly 🤍: Teacher absence won't lower your percentage!"
+                                textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(14))
+                            })
+                            val tDlg = AlertDialog.Builder(this@MainActivity).setView(tBox).create()
+                            tDlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "🏫 المدرس غاب / اعتذر (عذر — لا يقلّل النسبة)" else "🏫 Teacher Absent (Excused)"
+                                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                background = gradientBg("#D97706", "#F59E0B", 16)
+                                setPadding(dp(14), dp(10), dp(14), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                                setOnClickListener {
+                                    tDlg.dismiss()
+                                    val updated = store.getScheduleItems().map {
+                                        if (it.id == item.id) it.copy(doneDate = "", statusDate = today, statusState = "excused") else it
+                                    }
+                                    store.saveScheduleItems(updated)
+                                    vibrateDhikr(true)
+                                    renderTab(3)
+                                }
+                            })
+                            tBox.addView(TextView(this@MainActivity).apply {
+                                text = if (ar) "❌ لم أذهب / تقصير مني" else "❌ I Skipped It"
+                                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                                background = gradientBg("#DC2626", "#EF4444", 16)
+                                setPadding(dp(14), dp(10), dp(14), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                setOnClickListener {
+                                    tDlg.dismiss()
+                                    val updated = store.getScheduleItems().map {
+                                        if (it.id == item.id) it.copy(doneDate = "", statusDate = today, statusState = "missed") else it
+                                    }
+                                    store.saveScheduleItems(updated)
+                                    vibrateDhikr(false)
+                                    renderTab(3)
+                                }
+                            })
+                            tDlg.show()
                         }
-                        store.saveScheduleItems(updated)
-                        vibrateDhikr(false)
-                        renderTab(3)
                     }
                 }
                 top.addView(btnCheckDone); top.addView(btnCheckMiss)

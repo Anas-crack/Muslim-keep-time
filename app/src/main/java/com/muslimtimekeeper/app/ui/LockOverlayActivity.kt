@@ -382,8 +382,47 @@ class LockOverlayActivity : AppCompatActivity() {
             }
         }
 
-        root.addView(pinInput)
-        root.addView(btnUnlock)
+        if (mode == "PRAYER_BAN") {
+            val banCountdownTv = TextView(this).apply {
+                textSize = 36f
+                setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(Color.parseColor("#FCA5A5"))
+                gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, dp(14))
+            }
+            val banSubTv = TextView(this).apply {
+                text = if (ar) "⏳ المتبقي لفتح الهاتف تلقائيًا (لا يمكن فتحه قبل انتهاء المدة):" else "⏳ Time remaining until automatic unlock:"
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#FDE68A"))
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(6), dp(12), dp(2))
+            }
+            root.addView(banSubTv)
+            root.addView(banCountdownTv)
+
+            val banHandler = Handler(Looper.getMainLooper())
+            val banTick = object : Runnable {
+                override fun run() {
+                    val remMs = store.prayerBanUntilMs - System.currentTimeMillis()
+                    if (remMs <= 0L) {
+                        store.prayerBanUntilMs = 0L
+                        finish()
+                        return
+                    }
+                    val totalSec = remMs / 1000L
+                    val h = totalSec / 3600L
+                    val m = (totalSec % 3600L) / 60L
+                    val s = totalSec % 60L
+                    banCountdownTv.text = String.format("%02d:%02d:%02d", h, m, s)
+                    banHandler.postDelayed(this, 1000L)
+                }
+            }
+            banHandler.post(banTick)
+        } else {
+            root.addView(pinInput)
+            root.addView(btnUnlock)
+        }
 
         if (mode == "PHONE_LOCK" || mode == "PRAYER_LOCK" || mode == "ADHKAR_LOCK" || mode == "BEDTIME_LOCK" || mode == "PRAYER_BAN") {
             val btnCalls = Button(this).apply {
