@@ -108,6 +108,74 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val muslimAiHistory = mutableListOf<Pair<Boolean, String>>() // Pair(isUser, text)
+
+    private val avatarPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.openInputStream(uri)?.use { inp ->
+                    val raw = android.graphics.BitmapFactory.decodeStream(inp)
+                    if (raw != null) {
+                        val size = minOf(raw.width, raw.height)
+                        val sq = android.graphics.Bitmap.createBitmap(raw, (raw.width - size) / 2, (raw.height - size) / 2, size, size)
+                        val scaled = android.graphics.Bitmap.createScaledBitmap(sq, 256, 256, true)
+                        val outFile = java.io.File(filesDir, "user_avatar.jpg")
+                        java.io.FileOutputStream(outFile).use { fos ->
+                            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, fos)
+                        }
+                        store.userAvatarPath = outFile.absolutePath
+                        Toast.makeText(this, if (store.isArabic) "✅ تم حفظ صورتك الشخصية!" else "✅ Profile photo saved!", Toast.LENGTH_SHORT).show()
+                        buildShell()
+                        renderTab(currentTab)
+                    }
+                }
+            } catch (_: Exception) {
+                Toast.makeText(this, if (store.isArabic) "⚠️ تعذر قراءة الصورة" else "⚠️ Could not load image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun loadUserAvatarBitmap(): android.graphics.Bitmap? {
+        val p = store.userAvatarPath
+        if (p.isBlank()) return null
+        val f = java.io.File(p)
+        if (!f.exists()) return null
+        return try {
+            val bmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
+            if (bmp != null) NeonGlassStyle.makeCircularBitmap(bmp) else null
+        } catch (_: Exception) { null }
+    }
+
+    private fun makeSenderAvatarView(isUser: Boolean, sizeDp: Int = 36): View {
+        val sz = dp(sizeDp)
+        if (!isUser) {
+            val raw = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.muslim_ai_badge)
+            return ImageView(this).apply {
+                if (raw != null) setImageBitmap(NeonGlassStyle.makeCircularBitmap(raw))
+                else setImageResource(R.drawable.muslim_ai_logo)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+            }
+        }
+        val userBmp = loadUserAvatarBitmap()
+        return if (userBmp != null) {
+            ImageView(this).apply {
+                setImageBitmap(userBmp)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+            }
+        } else {
+            val initial = store.userName.trim().firstOrNull()?.toString() ?: "أ"
+            TextView(this).apply {
+                text = initial
+                gravity = Gravity.CENTER
+                textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#0284C7", "#10B981", sizeDp)
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+            }
+        }
+    }
+
     private val vpnLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == RESULT_OK) {
             startService(Intent(this, SafeDnsVpnService::class.java))
@@ -253,19 +321,63 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun promptUserName() {
-        val input = EditText(this).apply {
-            hint = if (store.isArabic) "اكتب اسمك (مثال: أنس)" else "Enter your name (e.g. Anas)"
+        val ar = store.isArabic
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
         }
-        AlertDialog.Builder(this)
-            .setTitle(if (store.isArabic) "مرحباً بك في حارس وقت المسلم" else "Welcome to Muslim Time Keeper")
-            .setMessage(if (store.isArabic) "اكتب اسمك لنرحب بك في كل مرة تفتح فيها التطبيق:" else "Enter your name so we can greet you:")
-            .setView(input)
-            .setCancelable(false)
-            .setPositiveButton(s("save")) { _, _ ->
-                store.userName = input.text.toString().trim().ifEmpty { if (store.isArabic) "أنس" else "Anas" }
-                renderTab(0)
+        box.addView(TextView(this).apply {
+            text = if (ar) "👤 ملفك الشخصي في حارس وقت المسلم" else "👤 Your Profile"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12))
+        })
+        val avPreview = makeSenderAvatarView(true, 68).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { bottomMargin = dp(8) }
+        }
+        box.addView(avPreview)
+        val pickPhotoBtn = TextView(this).apply {
+            text = if (ar) "📷 اختيار صورة شخصية من المعرض" else "📷 Choose Profile Photo"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#0284C7", "#0EA5E9", 14)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+        }
+        box.addView(pickPhotoBtn)
+
+        val input = EditText(this).apply {
+            setText(store.userName)
+            hint = if (ar) "اكتب اسمك (مثال: أنس)" else "Enter your name (e.g. Anas)"
+            setTextColor(textPrimary()); setHintTextColor(textMuted())
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) }
+        }
+        box.addView(input)
+
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(true).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        pickPhotoBtn.setOnClickListener {
+            dlg.dismiss()
+            avatarPickerLauncher.launch("image/*")
+        }
+
+        val saveBtn = TextView(this).apply {
+            text = if (ar) "💾 حفظ الاسم والصورة" else "💾 Save Profile"
+            textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#059669", "#10B981", 16)
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                store.userName = input.text.toString().trim().ifEmpty { if (ar) "أنس" else "Anas" }
+                dlg.dismiss()
+                buildShell()
+                renderTab(currentTab)
             }
-            .show()
+        }
+        box.addView(saveBtn)
+        dlg.show()
     }
 
     private fun s(key: String): String = Strings.get(store.appLanguage, key)
@@ -524,6 +636,187 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openMuslimAiDialog() {
+        renderTab(6)
+    }
+
+    private fun buildMuslimAiTab(): View {
+        val ar = store.isArabic
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        // Curved Dark Neon Header Card with User's Official Muslim AI Logo!
+        val hdrCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 24)
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        val logoView = ImageView(this).apply {
+            val raw = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.muslim_ai_logo)
+            if (raw != null) setImageBitmap(NeonGlassStyle.makeCircularBitmap(raw))
+            else setImageResource(R.drawable.muslim_ai_logo)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) }
+        }
+        val hdrText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        hdrText.addView(TextView(this).apply {
+            text = if (ar) "مسلم AI — المساعد الشرعي" else "Muslim AI — Islamic Assistant"
+            textSize = 15.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+        })
+        hdrText.addView(TextView(this).apply {
+            text = if (ar) "اسأل أي سؤال ديني أو تحقق من صحة حديث بالأدلة ✨" else "Ask any Islamic question or verify Hadith with evidence ✨"
+            textSize = 11.5f; setTextColor(textMuted())
+        })
+        val avatarEditBtn = makeSenderAvatarView(true, 38).apply {
+            setOnClickListener { promptUserName() }
+        }
+        hdrCard.addView(logoView); hdrCard.addView(hdrText); hdrCard.addView(avatarEditBtn)
+        root.addView(hdrCard)
+
+        // Quick question chips
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val quickQs = listOf(
+            "أول من أسلم من الرجال؟",
+            "أول من أسلم من النساء؟",
+            "ما حكم تأخير الصلاة؟",
+            "صحة حديث: اطلبوا العلم ولو بالصين؟"
+        )
+        chipScroll.addView(chipRow)
+        root.addView(chipScroll)
+
+        // Chat Messages Scroll Area
+        val chatScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            isVerticalScrollBarEnabled = false
+        }
+        val chatBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(2), dp(10))
+        }
+        chatScroll.addView(chatBox)
+        root.addView(chatScroll)
+
+        fun addChatBubble(isUser: Boolean, textStr: String) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (isUser) Gravity.END or Gravity.TOP else Gravity.START or Gravity.TOP
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            val avatar = makeSenderAvatarView(isUser, 36).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    marginStart = dp(6); marginEnd = dp(6); topMargin = dp(2)
+                }
+            }
+            val bubble = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = NeonGlassStyle.curvedNeonCard(
+                    this@MainActivity, store.isDarkMode,
+                    if (isUser) "#10B981" else "#38BDF8",
+                    20
+                )
+                setPadding(dp(14), dp(10), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            bubble.addView(TextView(this).apply {
+                text = if (isUser) store.userName.ifBlank { if (ar) "أنت" else "You" } else (if (ar) "مسلم AI" else "Muslim AI")
+                textSize = 11f; setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor(if (isUser) "#34D399" else "#38BDF8"))
+                setPadding(0, 0, 0, dp(3))
+            })
+            bubble.addView(TextView(this).apply {
+                text = textStr
+                textSize = 13.5f; setTextColor(textPrimary())
+                setLineSpacing(dp(3).toFloat(), 1.0f)
+                setTextIsSelectable(true)
+            })
+            if (isUser) {
+                row.addView(bubble); row.addView(avatar)
+            } else {
+                row.addView(avatar); row.addView(bubble)
+            }
+            chatBox.addView(row)
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+
+        if (muslimAiHistory.isEmpty()) {
+            muslimAiHistory.add(
+                false to (if (ar)
+                    "السلام عليكم ورحمة الله وبركاته 👋\nأنا مسلم AI — اسألني أي سؤال شرعي أو تحقق من صحة أي حديث بالأدلة والمصادر الموثّقة."
+                else
+                    "Assalamu Alaikum 👋\nI am Muslim AI — ask any Islamic question or verify a Hadith with authentic references.")
+            )
+        }
+        muslimAiHistory.forEach { (isU, msg) -> addChatBubble(isU, msg) }
+
+        // Curved Floating Input Bar with Neon Rim
+        val inputBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#10B981", 24)
+            setPadding(dp(12), dp(8), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        }
+        val inputEt = EditText(this).apply {
+            hint = if (ar) "اكتب سؤالك الشرعي أو الحديث هنا..." else "Ask your question here..."
+            setTextColor(textPrimary()); setHintTextColor(textMuted())
+            background = null; textSize = 13.5f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        }
+        val sendBtn = TextView(this).apply {
+            text = if (ar) "إرسال 🚀" else "Send 🚀"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#059669", "#10B981", 16)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+        }
+
+        fun submitQuestion(qText: String) {
+            val clean = qText.trim()
+            if (clean.length < 2) return
+            inputEt.setText("")
+            muslimAiHistory.add(true to clean)
+            addChatBubble(true, clean)
+            sendBtn.isEnabled = false
+            sendBtn.alpha = 0.6f
+
+            Thread {
+                val reply = MuslimAiEngine.answerOnline(clean, ar)
+                uiHandler.post {
+                    muslimAiHistory.add(false to reply)
+                    if (currentTab == 6) {
+                        addChatBubble(false, reply)
+                        sendBtn.isEnabled = true
+                        sendBtn.alpha = 1f
+                    }
+                }
+            }.start()
+        }
+
+        sendBtn.setOnClickListener { submitQuestion(inputEt.text.toString()) }
+        quickQs.forEach { q ->
+            chipRow.addView(TextView(this).apply {
+                text = q; textSize = 11.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+                background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 16)
+                setPadding(dp(12), dp(7), dp(12), dp(9))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }
+                setOnClickListener { submitQuestion(q) }
+            })
+        }
+
+        inputBar.addView(inputEt); inputBar.addView(sendBtn)
+        root.addView(inputBar)
+        return root
+    }
+
+    private fun legacyUnusedMuslimAiDialog() {
         val ar = store.isArabic
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -675,6 +968,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val titleBox = LinearLayout(this).apply {
+            setOnClickListener { promptUserName() }
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -718,7 +1012,7 @@ class MainActivity : AppCompatActivity() {
 
         contentContainer = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) }
 
-        val labels = listOf(s("tab_home"), s("tab_quran"), s("tab_tasbeeh"), s("tab_schedule"), s("tab_prayer"), s("tab_manage"))
+        val labels = listOf(s("tab_home"), s("tab_quran"), s("tab_tasbeeh"), s("tab_schedule"), s("tab_prayer"), s("tab_manage"), if (store.isArabic) "🤖 AI" else "🤖 AI")
         val navBar = LiquidGlassNavBar(
             context = this,
             isDarkMode = store.isDarkMode,
@@ -828,7 +1122,8 @@ class MainActivity : AppCompatActivity() {
             2 -> buildTasbeehTab()
             3 -> buildScheduleTab()
             4 -> buildPrayerTab()
-            else -> buildManageTab()
+            5 -> buildManageTab()
+            else -> buildMuslimAiTab()
         }
         contentContainer.removeAllViews()
         pageView.alpha = 0f; pageView.translationY = 20f

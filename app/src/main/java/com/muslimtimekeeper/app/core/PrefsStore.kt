@@ -488,4 +488,8 @@ class PrefsStore(context: Context) {
     var scheduleWarnedDate: String
         get() = prefs.getString("schedule_warned_date", "") ?: ""
         set(v) = prefs.edit().putString("schedule_warned_date", v).apply()
+
+    var userAvatarPath: String
+        get() = prefs.getString("user_avatar_path", "") ?: ""
+        set(v) = prefs.edit().putString("user_avatar_path", v).apply()
 }
