@@ -388,7 +388,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
                 setTextColor(Color.parseColor("#FCA5A5"))
                 gravity = Gravity.CENTER
-                setPadding(0, dp(10), 0, dp(14))
+                setPadding(0, (10 * resources.displayMetrics.density).toInt(), 0, (14 * resources.displayMetrics.density).toInt())
             }
             val banSubTv = TextView(this).apply {
                 text = if (ar) "⏳ المتبقي لفتح الهاتف تلقائيًا (لا يمكن فتحه قبل انتهاء المدة):" else "⏳ Time remaining until automatic unlock:"
@@ -396,7 +396,7 @@ class LockOverlayActivity : AppCompatActivity() {
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#FDE68A"))
                 gravity = Gravity.CENTER
-                setPadding(dp(12), dp(6), dp(12), dp(2))
+                setPadding((12 * resources.displayMetrics.density).toInt(), (6 * resources.displayMetrics.density).toInt(), (12 * resources.displayMetrics.density).toInt(), (2 * resources.displayMetrics.density).toInt())
             }
             root.addView(banSubTv)
             root.addView(banCountdownTv)

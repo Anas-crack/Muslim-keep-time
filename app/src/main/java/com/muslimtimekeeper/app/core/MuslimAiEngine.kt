@@ -282,14 +282,11 @@ object MuslimAiEngine {
         )
         if (acceptKeys.any { n.contains(it) }) {
             return true to (if (isAr)
-                "✅ عذر مقبول (لن يتم تبنيد الهاتف ولن تنقص نسبتك) 🤍
-تذكير: بادر بأداء الصلاة فور انتهاء الدرس أو زوال العذر مباشرة، قال ﷺ: «من نسي صلاة أو نام عنها فكفارتها أن يصليها إذا ذكرها»."
+                "✅ عذر مقبول (لن يتم تبنيد الهاتف ولن تنقص نسبتك) 🤍\nتذكير: بادر بأداء الصلاة فور انتهاء الدرس أو زوال العذر مباشرة، قال ﷺ: «من نسي صلاة أو نام عنها فكفارتها أن يصليها إذا ذكرها»."
             else
-                "✅ Excuse accepted (No phone ban & no score penalty) 🤍
-Please pray immediately as soon as your lesson/excuse ends.")
+                "✅ Excuse accepted (No phone ban & no score penalty) 🤍\nPlease pray immediately as soon as your lesson/excuse ends.")
         }
 
-        // Ask live online AI to judge custom excuse fairly
         if (hasInternet()) {
             val judgePrompt = if (isAr)
                 "أنت قاضٍ إسلامي رحيم ومنضبط لتطبيق مراقبة صلاة للطلاب. طالب كتب هذا العذر لتأخره عن الصلاة: «$raw». هل هذا عذر حقيقي مقبول (مثل درس مع مدرس، مرض، نسيان غير متعمد، ظرف قهري) أم تهاون وكسل؟ ابدأ ردك بكلمة ACCEPT إذا كان العذر مقبولًا، أو كلمة REJECT إذا كان تهاونًا، ثم اكتب نصيحة قصيرة من سطرين."
@@ -300,13 +297,9 @@ Please pray immediately as soon as your lesson/excuse ends.")
                 val accepted = aiResp.uppercase().contains("ACCEPT") && !aiResp.uppercase().startsWith("REJECT")
                 val cleanMsg = aiResp.replace("ACCEPT:", "").replace("ACCEPT", "").replace("REJECT:", "").replace("REJECT", "").trim()
                 return if (accepted) {
-                    true to (if (isAr) "✅ تم قبول العذر بواسطة مسلم AI:
-$cleanMsg" else "✅ Excuse accepted by Muslim AI:
-$cleanMsg")
+                    true to (if (isAr) "✅ تم قبول العذر بواسطة مسلم AI:\n$cleanMsg" else "✅ Excuse accepted by Muslim AI:\n$cleanMsg")
                 } else {
-                    false to (if (isAr) "❌ لم يقبل مسلم AI هذا العذر (تم تفعيل التبنيد 4 ساعات):
-$cleanMsg" else "❌ Excuse rejected by Muslim AI (4h ban activated):
-$cleanMsg")
+                    false to (if (isAr) "❌ لم يقبل مسلم AI هذا العذر (تم تفعيل التبنيد 4 ساعات):\n$cleanMsg" else "❌ Excuse rejected by Muslim AI (4h ban activated):\n$cleanMsg")
                 }
             }
         }
