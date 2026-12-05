@@ -143,6 +143,7 @@ class LiquidGlassNavBar(
     private val isDarkMode: Boolean,
     private val isRtl: Boolean,
     labels: List<String>,
+    private val seasonTheme: String = "NORMAL",
     private val onTabSelected: (Int) -> Unit
 ) : FrameLayout(context) {
 
@@ -248,14 +249,15 @@ class LiquidGlassNavBar(
             null, Shader.TileMode.CLAMP
         )
 
-        // Frosted transparent glass pill shell
+        // Frosted transparent glass pill shell (adapts across ENTIRE app for Ramadan & Eid!)
         shellRect.set(dp(2f), dp(1.5f), wf - dp(2f), hf - dp(3f))
-        shellPaint.shader = LinearGradient(
-            0f, 0f, 0f, hf - dp(2f),
-            if (isDarkMode) intArrayOf(Color.parseColor("#C8142540"), Color.parseColor("#DC0A1526"))
-            else intArrayOf(Color.parseColor("#DEFFFFFF"), Color.parseColor("#CCEDF5FF")),
-            null, Shader.TileMode.CLAMP
-        )
+        val shellColors = when (seasonTheme) {
+            "RAMADAN" -> intArrayOf(Color.parseColor("#DC2E1065"), Color.parseColor("#EC451A03"))
+            "EID" -> intArrayOf(Color.parseColor("#DC064E3B"), Color.parseColor("#EC78350F"))
+            else -> if (isDarkMode) intArrayOf(Color.parseColor("#C8142540"), Color.parseColor("#DC0A1526"))
+                    else intArrayOf(Color.parseColor("#DEFFFFFF"), Color.parseColor("#CCEDF5FF"))
+        }
+        shellPaint.shader = LinearGradient(0f, 0f, 0f, hf - dp(2f), shellColors, null, Shader.TileMode.CLAMP)
 
         // Subtle liquid surface sheen across top half of capsule
         sheenRect.set(dp(12f), dp(2.5f), wf - dp(12f), hf * 0.46f)
@@ -266,13 +268,14 @@ class LiquidGlassNavBar(
         )
 
         // Thin luminous glowing glass border
-        shellBorderPaint.strokeWidth = dp(1.25f)
-        shellBorderPaint.shader = LinearGradient(
-            0f, 0f, 0f, hf,
-            if (isDarkMode) intArrayOf(Color.parseColor("#88FFFFFF"), Color.parseColor("#2E7DD3FC"), Color.parseColor("#44FFFFFF"))
-            else intArrayOf(Color.parseColor("#F5FFFFFF"), Color.parseColor("#4438BDF8"), Color.parseColor("#BBFFFFFF")),
-            null, Shader.TileMode.CLAMP
-        )
+        shellBorderPaint.strokeWidth = dp(1.35f)
+        val borderCols = when (seasonTheme) {
+            "RAMADAN" -> intArrayOf(Color.parseColor("#CCFDE047"), Color.parseColor("#88F59E0B"), Color.parseColor("#A8A855F7"))
+            "EID" -> intArrayOf(Color.parseColor("#CCFDE047"), Color.parseColor("#8810B981"), Color.parseColor("#AAF59E0B"))
+            else -> if (isDarkMode) intArrayOf(Color.parseColor("#88FFFFFF"), Color.parseColor("#2E7DD3FC"), Color.parseColor("#44FFFFFF"))
+                    else intArrayOf(Color.parseColor("#F5FFFFFF"), Color.parseColor("#4438BDF8"), Color.parseColor("#BBFFFFFF"))
+        }
+        shellBorderPaint.shader = LinearGradient(0f, 0f, 0f, hf, borderCols, null, Shader.TileMode.CLAMP)
 
         iconCapsulePaint.shader = LinearGradient(
             0f, dp(8f), 0f, hf - dp(8f),

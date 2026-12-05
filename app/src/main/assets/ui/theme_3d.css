@@ -1,0 +1,189 @@
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  width: 100%;
+  background: transparent;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  direction: rtl;
+  color: #f8fafc;
+  overflow: hidden;
+  user-select: none;
+}
+
+.scene-3d {
+  perspective: 900px;
+  padding: 4px 2px 10px 2px;
+}
+
+.hero-3d {
+  position: relative;
+  border-radius: 26px;
+  padding: 20px 18px 18px 18px;
+  transform-style: preserve-3d;
+  transition: transform 0.18s ease-out, box-shadow 0.25s ease;
+  background: linear-gradient(135deg, rgba(16, 38, 68, 0.92), rgba(10, 22, 42, 0.96));
+  border: 1.5px solid rgba(125, 211, 252, 0.38);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 20px rgba(56, 189, 248, 0.25);
+  overflow: hidden;
+}
+
+/* Full Ramadan Theme */
+body.season-ramadan .hero-3d {
+  background: linear-gradient(135deg, rgba(46, 16, 101, 0.95), rgba(120, 53, 15, 0.90));
+  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  box-shadow: 0 18px 38px rgba(30, 10, 60, 0.65), inset 0 1px 0 rgba(253, 224, 71, 0.5), 0 4px 24px rgba(245, 158, 11, 0.38);
+}
+
+/* Full Eid Theme */
+body.season-eid .hero-3d {
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.95), rgba(180, 83, 9, 0.88));
+  border: 1.5px solid rgba(253, 224, 71, 0.75);
+  box-shadow: 0 18px 38px rgba(6, 60, 45, 0.6), inset 0 1px 0 rgba(167, 243, 208, 0.55), 0 4px 24px rgba(16, 185, 129, 0.38);
+}
+
+/* Light Mode */
+body.mode-light:not(.season-ramadan):not(.season-eid) .hero-3d {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.92), rgba(14, 116, 144, 0.94));
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+}
+
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(22px);
+  opacity: 0.45;
+  pointer-events: none;
+  animation: floatOrb 6s ease-in-out infinite;
+}
+.orb-1 { width: 120px; height: 120px; top: -35px; left: -25px; background: #38bdf8; }
+.orb-2 { width: 110px; height: 110px; bottom: -30px; right: -20px; background: #10b981; animation-delay: -3s; }
+body.season-ramadan .orb-1 { background: #f59e0b; opacity: 0.55; }
+body.season-ramadan .orb-2 { background: #a855f7; opacity: 0.55; }
+body.season-eid .orb-1 { background: #fde047; opacity: 0.55; }
+body.season-eid .orb-2 { background: #34d399; opacity: 0.55; }
+
+@keyframes floatOrb {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(8px, -10px, 12px) scale(1.12); }
+}
+
+/* 3D Swinging Ramadan Lanterns */
+.lanterns {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 14px;
+  gap: 14px;
+  z-index: 3;
+}
+body.season-ramadan .lanterns { display: flex; }
+
+.lantern {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  animation: sway 3.4s ease-in-out infinite;
+}
+.lantern:nth-child(2) { animation-delay: -1.4s; }
+.lantern-cord { width: 2px; height: 18px; background: linear-gradient(#fde047, #f59e0b); }
+.lantern-body {
+  width: 18px; height: 24px;
+  border-radius: 7px;
+  background: radial-gradient(circle at 50% 45%, #fef08a, #f59e0b 65%, #b45309);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.9);
+  border: 1px solid #fde047;
+}
+@keyframes sway {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+
+.top-row {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.badge-3d {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  color: #fde68a;
+  transform: translateZ(18px);
+}
+
+.greet-title {
+  position: relative;
+  z-index: 4;
+  font-size: 21px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  transform: translateZ(24px);
+}
+
+.wave-hand {
+  display: inline-block;
+  transform-origin: 70% 70%;
+  animation: waveAnim 1.8s ease-in-out infinite;
+}
+@keyframes waveAnim {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(18deg); }
+  50% { transform: rotate(-10deg); }
+  75% { transform: rotate(16deg); }
+}
+
+.hijri-line {
+  position: relative;
+  z-index: 4;
+  font-size: 12px;
+  font-weight: 600;
+  color: #bae6fd;
+  margin-bottom: 14px;
+}
+body.season-ramadan .hijri-line { color: #fde68a; }
+
+.kpi-grid {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  transform: translateZ(20px);
+}
+
+.kpi-card {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  padding: 10px 6px;
+  text-align: center;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.kpi-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.85);
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="theme_3d.css" />
+</head>
+<body>
+  <div class="scene-3d">
+    <div id="hero3d" class="hero-3d">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+
+      <div class="lanterns">
+        <div class="lantern"><div class="lantern-cord"></div><div class="lantern-body"></div></div>
+        <div class="lantern"><div class="lantern-cord" style="height:26px"></div><div class="lantern-body"></div></div>
+      </div>
+
+      <div class="top-row">
+        <div id="seasonBadge" class="badge-3d">✨ حارس وقت المسلم 3D</div>
+      </div>
+
+      <div class="greet-title">
+        <span id="userName">أهلاً بك</span>
+        <span class="wave-hand">👋</span>
+      </div>
+      <div id="hijriLine" class="hijri-line">...</div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div id="nextPrayerVal" class="kpi-val">--:--</div>
+          <div id="nextPrayerLbl" class="kpi-lbl">الصلاة القادمة</div>
+        </div>
+        <div class="kpi-card">
+          <div id="countdownVal" class="kpi-val">00:00</div>
+          <div id="countdownLbl" class="kpi-lbl">المتبقي</div>
+        </div>
+        <div class="kpi-card">
+          <div id="tasbeehVal" class="kpi-val">0</div>
+          <div id="tasbeehLbl" class="kpi-lbl">التسبيح</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="app_3d.js"></script>
+</body>
+</html>

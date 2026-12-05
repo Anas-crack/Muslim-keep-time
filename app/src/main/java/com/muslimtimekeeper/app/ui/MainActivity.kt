@@ -500,7 +500,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Translucent Frosted Glass (Glassmorphism Wallpaper Blur) Palette — Dark & Light Glass
-    private fun bgCanvas(): Int = Color.parseColor(if (store.isDarkMode) "#7807111F" else "#96EBF3F9")
+    private fun bgCanvas(): Int = when (activeSeason()) {
+        "RAMADAN" -> Color.parseColor("#D9160A2E")
+        "EID" -> Color.parseColor("#D906241C")
+        else -> Color.parseColor(if (store.isDarkMode) "#7807111F" else "#96EBF3F9")
+    }
     private fun activeSeason(): String = PrayerCalculator.getActiveSeason(store.hijriOffsetDays, store.seasonThemeOverride)
 
     private fun bgBar(): Int {
@@ -1342,6 +1346,7 @@ class MainActivity : AppCompatActivity() {
             isDarkMode = store.isDarkMode,
             isRtl = (store.appLanguage == "ar" || store.appLanguage == "ur"),
             labels = labels,
+            seasonTheme = activeSeason(),
             onTabSelected = { idx -> renderTab(idx) }
         ).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply {
@@ -1765,7 +1770,54 @@ class MainActivity : AppCompatActivity() {
     // --- Tab 0: Emerald Hero Card (Matching User's Reference Screenshots — No Pomodoro!) ---
     private fun buildHomeTab(): View {
         val scroll = ScrollView(this)
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(24)) }
+
+        // 0. Interactive 3D HTML5/CSS3/JS Glassmorphism Hero Card (Touch-Tilt 3D + Ramadan Lanterns!)
+        try {
+            val wv3d = android.webkit.WebView(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(218)).apply { bottomMargin = dp(10) }
+                val ar3d = store.isArabic
+                val season3d = activeSeason()
+                val nextP = PrayerCalculator.getNextPrayer(store.latitude, store.longitude, store.timezoneOffset, ar3d)
+                val nextName = nextP.first
+                val nextTime = PrayerCalculator.formatExactTime(nextP.second, ar3d)
+                val diffMin = maxOf(0L, (nextP.second - System.currentTimeMillis()) / 60_000L)
+                val cdStr = String.format("%02d:%02d", diffMin / 60L, diffMin % 60L)
+                val badgeTxt = when (season3d) {
+                    "RAMADAN" -> if (ar3d) "🏮 رمضان كريم • وضع 3D" else "🏮 Ramadan 3D"
+                    "EID" -> if (ar3d) "🎉 عيد مبارك • وضع 3D" else "🎉 Eid 3D"
+                    else -> if (ar3d) "✨ حارس وقت المسلم • 3D" else "✨ Muslim Time Keeper 3D"
+                }
+                val dispN = (if (ar3d) "أهلاً يا " else "Hello, ") + store.userName.ifBlank { if (ar3d) "أنس" else "Anas" }
+                val hijriS = PrayerCalculator.formatHijriDate(ar3d, store.hijriOffsetDays)
+                val jsonPayload = org.json.JSONObject().apply {
+                    put("season", season3d)
+                    put("isDark", store.isDarkMode)
+                    put("isRtl", ar3d)
+                    put("badge", badgeTxt)
+                    put("name", dispN)
+                    put("hijri", hijriS)
+                    put("nextPrayer", nextTime)
+                    put("nextPrayerLbl", if (ar3d) "صلاة $nextName" else nextName)
+                    put("countdown", cdStr)
+                    put("countdownLbl", if (ar3d) "المتبقي (س:د)" else "Remaining")
+                    put("tasbeeh", store.totalTasbeehCount.toString())
+                    put("tasbeehLbl", if (ar3d) "إجمالي التسبيح" else "Tasbeeh")
+                }.toString()
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                        view?.evaluateJavascript("window.updateHero3D($jsonPayload);", null)
+                    }
+                }
+                loadUrl("file:///android_asset/ui/home_3d.html")
+            }
+            col.addView(wv3d)
+        } catch (_: Exception) { }
 
         // 1. Seasonal Hero Greeting Card (with Hanging Ramadan Lanterns or Eid Bunting/Kahk/Eidiya on the Card itself!)
         val seasonNow = activeSeason()
