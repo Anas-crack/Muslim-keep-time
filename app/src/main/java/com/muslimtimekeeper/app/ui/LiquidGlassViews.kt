@@ -556,11 +556,8 @@ class LiquidGlassNavBar(
                 fingerDown = fingerDown
             )
             if (usedAgsl) {
-                canvas.drawRoundRect(
-                    RectF(dropRect.left - dp(2f), dropRect.top - dp(2f), dropRect.right + dp(2f), dropRect.bottom + dp(2f)),
-                    dropCorner + dp(2f), dropCorner + dp(2f),
-                    agslPaint
-                )
+                glossRect.set(dropRect.left - dp(2f), dropRect.top - dp(2f), dropRect.right + dp(2f), dropRect.bottom + dp(2f))
+                canvas.drawRoundRect(glossRect, dropCorner + dp(2f), dropCorner + dp(2f), agslPaint)
             } else {
             // Fallback Ultra-Pure 95% Crystal-Clear Water Body (Android 8-12)
             dropFillPaint.shader = RadialGradient(

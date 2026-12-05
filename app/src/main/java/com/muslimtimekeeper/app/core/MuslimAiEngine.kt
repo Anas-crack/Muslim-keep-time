@@ -309,4 +309,90 @@ object MuslimAiEngine {
         else
             "❌ Could not verify excuse — please provide a clear valid excuse.")
     }
+
+    private fun askOnlineAiWithHistory(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String? {
+        return try {
+            val url = java.net.URL("https://text.pollinations.ai/openai")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 14000
+                readTimeout = 16000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("User-Agent", "MuslimTimeKeeper/4.2.0")
+            }
+            val sysPrompt = if (isAr)
+                "أنت (مسلم AI) مساعد إسلامي ذكي وودود تفهم سياق المحادثة السابقة بدقة على منهج أهل السنة والجماعة. إذا سأل المستخدم سؤالاً قصيراً تابعاً لما قبله (مثل: «طب فري فاير؟» بعد سؤاله عن «حكم الألعاب»)، فافهم تلقائياً أنه يسأل عن الحكم الشرعي لها وقدّم حكماً وتقريراً شرعياً واضحاً بالأدلة، ولا تكتفِ بتعريف عام. وإذا شكرك أو سلّم عليك رد بلطف وود."
+            else
+                "You are Muslim AI, a smart, warm Islamic assistant who remembers conversation context. If the user asks a short follow-up (e.g. 'what about Free Fire?' after asking about gaming rulings), answer the Islamic ruling directly in context with evidence."
+
+            val msgs = org.json.JSONArray()
+            msgs.put(org.json.JSONObject().put("role", "system").put("content", sysPrompt))
+            for ((isUser, txt) in history.takeLast(6)) {
+                msgs.put(org.json.JSONObject()
+                    .put("role", if (isUser) "user" else "assistant")
+                    .put("content", txt.take(500)))
+            }
+            msgs.put(org.json.JSONObject().put("role", "user").put("content", question))
+
+            val payload = org.json.JSONObject()
+                .put("model", "openai")
+                .put("messages", msgs)
+                .toString()
+
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode in 200..299) {
+                val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                val obj = org.json.JSONObject(raw)
+                val ans = obj.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content", "")?.trim()
+                if (!ans.isNullOrBlank() && ans.length > 4) ans else null
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun answerWithHistory(question: String, history: List<Pair<Boolean, String>>, isAr: Boolean): String {
+        val q = question.trim()
+        if (q.isEmpty()) return if (isAr) "اكتب سؤالك وسأجيبك فورًا 🤍" else "Please enter your question."
+        val n = normalize(q)
+
+        // 1. Natural social greetings & gratitude (NEVER send "شكرا" to Wikipedia!)
+        val thanksWords = listOf("شكرا", "شكراً", "متشكر", "تسلم", "جزاك الله", "بارك الله فيك", "يعطيك العافيه", "thanks", "thank you")
+        if (n.length <= 32 && thanksWords.any { n.contains(it) }) {
+            return if (isAr) "العفو يا بطل! وجزاك الله خيرًا وبارك فيك 🤍✨\nأنا موجود في أي وقت لو عندك أي سؤال ديني أو حديث تحب تتأكد منه."
+            else "You're very welcome! May Allah bless you 🤍✨ Ask me anytime."
+        }
+        val greetWords = listOf("السلام عليكم", "اهلا", "مرحبا", "ازيك", "عامل ايه", "صباح الخير", "مساء الخير", "hello", "hi", "salam")
+        if (n.length <= 28 && greetWords.any { n.contains(it) }) {
+            return if (isAr) "وعليكم السلام ورحمة الله وبركاته! أهلاً بك يا صديقي 🤍\nكيف أساعدك اليوم؟ اسألني أي سؤال شرعي أو تحقق من أي حديث."
+            else "Wa Alaikum Assalam! Welcome 🤍 How can I help you today?"
+        }
+        if (n in listOf("تمام", "ماشي", "اوكي", "حاضر", "طيب", "ok", "okay")) {
+            return if (isAr) "ممتاز! لو احتجت أي مساعدة أو استفسار آخر أنا معك دائمًا 🤍" else "Great! Let me know if you need anything else 🤍"
+        }
+
+        // 2. Context-aware live AI call with last 6 turns of conversation memory!
+        if (hasInternet()) {
+            val contextual = askOnlineAiWithHistory(q, history, isAr)
+            if (!contextual.isNullOrBlank()) {
+                return contextual
+            }
+        }
+
+        // 3. Smart contextual fallback for gaming rulings (Free Fire / PUBG / Roblox)
+        if (n.contains("فري فاير") || n.contains("ببجي") || n.contains("روبلوكس") || n.contains("free fire") || n.contains("pubg")) {
+            return if (isAr)
+                "📌 الحكم الشرعي لألعاب القتال مثل (فري فاير / ببجي) وتقريرها:\n\n" +
+                "الأصل في الألعاب الإباحة، لكن ألعاب الباتل رويال مثل فري فاير وببجي يُنبّه العلماء فيها على عدة ضوابط مهمة:\n" +
+                "1. **عدم تضييع الصلاة أو الواجبات الدراسية** (لو شغلتك عن الصلاة تصبح محرّمة عليك).\n" +
+                "2. **خلوّها من المحرمات** مثل سبّ الدين أو الاختلاط الصوتي المحرم أو الميسر (شراء صناديق الحظ العشوائية/القمار).\n" +
+                "3. **الاعتدال في الوقت** وعدم الإدمان أو السهر المؤذي.\n\n" +
+                "💡 الخلاصة: إذا التزمت بوقتك وصلاتك وتجنبت المايك المحرم وصناديق القمار، فالأمر مضبوط بإذن الله."
+            else
+                "Games like Free Fire/PUBG are permissible only if they do not delay prayers, neglect studies, involve gambling loot boxes, or include inappropriate voice chat."
+        }
+
+        return answerOnline(q, isAr)
+    }
 }

@@ -256,6 +256,26 @@ class MainActivity : AppCompatActivity() {
                         }
                     })
                     cCard.addView(ctrlRow)
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "🌐 تحديد باقة الإنترنت للابن عن بُعد (MB)" else "🌐 Set Remote Internet Quota (MB)"
+                        gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                        background = gradientBg("#7C3AED", "#8B5CF6", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                        setOnClickListener {
+                            val opts = arrayOf("200 MB", "500 MB", "1000 MB (1 GB)", "2000 MB (2 GB)", if (ar) "إلغاء حد الإنترنت" else "Remove Limit")
+                            val vals = intArrayOf(200, 500, 1000, 2000, 0)
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle(if (ar) "🌐 حد الإنترنت اليومي لـ ${ch.name}" else "🌐 Daily Data Quota")
+                                .setItems(opts) { _, which ->
+                                    val mb = vals[which]
+                                    Thread {
+                                        val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "SET_DATA_LIMIT", minutes = mb)
+                                        uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال حد الإنترنت (${opts[which]}) لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                    }.start()
+                                }
+                                .show()
+                        }
+                    })
 
                     // Detailed Per-App Usage Breakdown (Today & Week) with visual usage bars!
                     cCard.addView(TextView(this@MainActivity).apply {
@@ -265,10 +285,32 @@ class MainActivity : AppCompatActivity() {
                     val maxMin = maxOf(1, ch.apps.maxOfOrNull { it.todayMinutes } ?: 1)
                     for (ap in ch.apps.take(10)) {
                         val aRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(3), 0, dp(3)) }
-                        aRow.addView(TextView(this@MainActivity).apply {
-                            text = "• ${ap.appName} — اليوم: ${ap.todayMinutes} د  |  الأسبوع: ${ap.weeklyMinutes} د"
+                        val aHdr = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        aHdr.addView(TextView(this@MainActivity).apply {
+                            text = "• ${ap.appName} — اليوم: ${ap.todayMinutes} د | الأسبوع: ${ap.weeklyMinutes} د"
                             textSize = 11.5f; setTextColor(textPrimary())
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         })
+                        aHdr.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "🚫 قفل/تقييد" else "🚫 Block"
+                            textSize = 10.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                            background = gradientBg("#DC2626", "#EF4444", 10); setPadding(dp(8), dp(4), dp(8), dp(4))
+                            setOnClickListener {
+                                val opts = arrayOf(if (ar) "🚫 حظر كامل اليوم" else "🚫 Block All Day", "⏱️ 15 دقيقة", "⏱️ 30 دقيقة", "⏱️ 60 دقيقة")
+                                val minsArr = intArrayOf(0, 15, 30, 60)
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle(if (ar) "تقييد ${ap.appName} على هاتف ${ch.name}" else "Restrict ${ap.appName}")
+                                    .setItems(opts) { _, which ->
+                                        val lim = minsArr[which]
+                                        Thread {
+                                            val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "LIMIT_APP", pkg = ap.packageName, appName = ap.appName, minutes = lim)
+                                            uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال أمر تقييد ${ap.appName}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                                        }.start()
+                                    }
+                                    .show()
+                            }
+                        })
+                        aRow.addView(aHdr)
                         aRow.addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
                             max = maxMin; progress = ap.todayMinutes
                             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6))
@@ -483,9 +525,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-            waterRippleOverlay?.spawnDroplet(ev.rawX, ev.rawY)
-        }
         return super.dispatchTouchEvent(ev)
     }
 
@@ -1072,7 +1111,8 @@ class MainActivity : AppCompatActivity() {
             sendBtn.alpha = 0.6f
 
             Thread {
-                val reply = MuslimAiEngine.answerOnline(clean, ar)
+                val histSnap = muslimAiHistory.dropLast(1).toList()
+                val reply = MuslimAiEngine.answerWithHistory(clean, histSnap, ar)
                 uiHandler.post {
                     muslimAiHistory.add(false to reply)
                     if (currentTab == 6) {
@@ -1664,10 +1704,9 @@ class MainActivity : AppCompatActivity() {
             else -> buildMuslimAiTab()
         }
         contentContainer.removeAllViews()
-        pageView.alpha = 0f; pageView.translationY = 20f
+        pageView.alpha = 0f
         contentContainer.addView(pageView)
-        pageView.scaleX = 0.98f; pageView.scaleY = 0.98f
-        pageView.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(280L).setInterpolator(OvershootInterpolator(0.8f)).start()
+        pageView.animate().alpha(1f).setDuration(120L).start()
     }
 
     private fun updateLiveTimerUi() {
@@ -4490,6 +4529,20 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
             setOnClickListener { launchGoogleAccountSignIn() }
         })
+        if (store.googleEmail.isNotBlank() || store.familyCode.isNotBlank()) {
+            famCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "🚪 تسجيل الخروج من الحساب" else "🚪 Sign Out"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#DC2626", "#EF4444", 14); setPadding(dp(12), dp(9), dp(12), dp(9))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+                setOnClickListener {
+                    store.googleEmail = ""
+                    store.familyCode = ""
+                    Toast.makeText(this@MainActivity, if (store.isArabic) "✅ تم تسجيل الخروج بنجاح" else "✅ Signed out", Toast.LENGTH_SHORT).show()
+                    renderTab(5)
+                }
+            })
+        }
         if (store.isParentRole) {
             famCard.addView(TextView(this).apply {
                 text = if (store.isArabic) "👨‍👩‍👦 فتح لوحة متابعة الأبناء عن بُعد (التطبيقات وفك التبنيد)" else "👨‍👩‍👦 Open Remote Child Monitor Dashboard"

@@ -178,12 +178,25 @@ object FamilyCloudSync {
                 "LIMIT_APP" -> {
                     val pkg = obj.optString("pkg", "")
                     val appName = obj.optString("appName", pkg)
-                    val mins = obj.optInt("minutes", 30).coerceIn(5, 360)
+                    val mins = obj.optInt("minutes", 30).coerceIn(0, 360)
                     if (pkg.isNotEmpty()) {
                         val list = store.getAppRules().toMutableList()
                         list.removeAll { it.packageName.equals(pkg, ignoreCase = true) }
-                        list.add(AppRule(pkg, appName, mins))
+                        if (mins == 0) {
+                            list.add(AppRule(pkg, appName, 1, secondsUsedToday = 9999))
+                        } else {
+                            list.add(AppRule(pkg, appName, mins))
+                        }
                         store.saveAppRules(list)
+                    }
+                }
+                "SET_DATA_LIMIT" -> {
+                    val mb = obj.optInt("minutes", 0)
+                    if (mb <= 0) {
+                        store.dataLimitEnabled = false
+                    } else {
+                        store.dataLimitEnabled = true
+                        store.dataLimitMb = mb.coerceIn(50, 50000)
                     }
                 }
             }
