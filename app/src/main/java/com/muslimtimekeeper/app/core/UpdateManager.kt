@@ -125,7 +125,7 @@ object UpdateManager {
                     try {
                         val (_, assetsHtml) = fetchJsonText("https://github.com/$cleanRepo/releases/expanded_assets/$tag")
                         if (!assetsHtml.isNullOrBlank()) {
-                            val m = Regex("href=\"(/[^\"]+\.apk)\"").find(assetsHtml)
+                            val m = Regex("href=\"(/[^\"]+\\.apk)\"").find(assetsHtml)
                             if (m != null) {
                                 apkUrl = "https://github.com" + m.groupValues[1]
                             }
