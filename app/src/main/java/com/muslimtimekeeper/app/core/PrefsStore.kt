@@ -492,4 +492,70 @@ class PrefsStore(context: Context) {
     var userAvatarPath: String
         get() = prefs.getString("user_avatar_path", "") ?: ""
         set(v) = prefs.edit().putString("user_avatar_path", v).apply()
+
+    var lastAdhanPlayedKey: String
+        get() = prefs.getString("last_adhan_played_key", "") ?: ""
+        set(v) = prefs.edit().putString("last_adhan_played_key", v).apply()
+
+    var lastIqamaPlayedKey: String
+        get() = prefs.getString("last_iqama_played_key", "") ?: ""
+        set(v) = prefs.edit().putString("last_iqama_played_key", v).apply()
+
+    var userAge: Int
+        get() = prefs.getInt("user_age", 0)
+        set(v) = prefs.edit().putInt("user_age", v).apply()
+
+    var userRole: String
+        get() = prefs.getString("user_role", "") ?: ""
+        set(v) = prefs.edit().putString("user_role", v).apply()
+
+    val isParentRole: Boolean
+        get() = userRole == "parent" || userAge >= 16
+
+    fun exportToMtkJson(): String {
+        val root = org.json.JSONObject()
+        root.put("format", "MTK_BACKUP_V1")
+        root.put("exported_at", System.currentTimeMillis())
+        val data = org.json.JSONObject()
+        for ((k, v) in prefs.all) {
+            if (v == null) continue
+            val entry = org.json.JSONObject()
+            when (v) {
+                is Boolean -> { entry.put("t", "b"); entry.put("v", v) }
+                is Int -> { entry.put("t", "i"); entry.put("v", v) }
+                is Long -> { entry.put("t", "l"); entry.put("v", v) }
+                is Float -> { entry.put("t", "f"); entry.put("v", v.toDouble()) }
+                is String -> { entry.put("t", "s"); entry.put("v", v) }
+                else -> continue
+            }
+            data.put(k, entry)
+        }
+        root.put("prefs", data)
+        return root.toString(2)
+    }
+
+    fun importFromMtkJson(raw: String): Boolean {
+        return try {
+            val root = org.json.JSONObject(raw)
+            if (root.optString("format") != "MTK_BACKUP_V1") return false
+            val data = root.optJSONObject("prefs") ?: return false
+            val ed = prefs.edit()
+            val keys = data.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val entry = data.optJSONObject(k) ?: continue
+                when (entry.optString("t")) {
+                    "b" -> ed.putBoolean(k, entry.optBoolean("v"))
+                    "i" -> ed.putInt(k, entry.optInt("v"))
+                    "l" -> ed.putLong(k, entry.optLong("v"))
+                    "f" -> ed.putFloat(k, entry.optDouble("v").toFloat())
+                    "s" -> ed.putString(k, entry.optString("v"))
+                }
+            }
+            ed.apply()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

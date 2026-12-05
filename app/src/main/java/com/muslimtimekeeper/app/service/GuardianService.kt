@@ -94,11 +94,17 @@ class GuardianService : Service() {
 
     private fun playAdhanOnly(prayerName: String) {
         if (!store.adhanAudioEnabled) return
+        val todayTag = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + "_" + prayerName
+        if (store.lastAdhanPlayedKey == todayTag) return
+        store.lastAdhanPlayedKey = todayTag
         playRawWithAlarmChannel(R.raw.adhan)
     }
 
     private fun playIqamaOnly(prayerName: String) {
         if (!store.iqamaAudioEnabled) return
+        val todayTag = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + "_" + prayerName
+        if (store.lastIqamaPlayedKey == todayTag) return
+        store.lastIqamaPlayedKey = todayTag
         iqamaAudioStartedAt = System.currentTimeMillis()
         playRawWithAlarmChannel(R.raw.iqama)
     }
@@ -720,7 +726,7 @@ class GuardianService : Service() {
         val fg = getForegroundPackage()
 
         // 0. 4-Hour Prayer Accountability Phone Ban (Allows Emergency Calls & Parent PIN)
-        val banRem = store.prayerBanUntilMs - System.currentTimeMillis()
+        val banRem = if (store.isParentRole) 0L else (store.prayerBanUntilMs - System.currentTimeMillis())
         if (banRem > 0L) {
             if (isAllowedCallPackage(fg)) {
                 overlay.hide()
@@ -738,7 +744,7 @@ class GuardianService : Service() {
         }
 
         // 1. Bedtime Lock (Allows Emergency Phone Calls Only)
-        if (store.bedtimeEnabled &&
+        if (!store.isParentRole && store.bedtimeEnabled &&
             isInBedtimeWindow(store.bedtimeStartHour, store.bedtimeEndHour) &&
             System.currentTimeMillis() >= bedtimeUnlockedUntil
         ) {
@@ -757,7 +763,7 @@ class GuardianService : Service() {
         }
 
         // 2. Persistent Daily Phone Lock (only when Daily Timer is enabled)
-        if (store.dailyTimerEnabled && store.isPhoneLockedToday) {
+        if (!store.isParentRole && store.dailyTimerEnabled && store.isPhoneLockedToday) {
             if (isAllowedCallPackage(fg)) {
                 overlay.hide()
             } else {

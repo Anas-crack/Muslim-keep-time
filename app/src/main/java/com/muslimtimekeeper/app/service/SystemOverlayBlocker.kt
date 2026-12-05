@@ -596,6 +596,7 @@ class SystemOverlayBlocker(
     }
 
     fun stopAdhan() {
+        try { context.startService(android.content.Intent(context, GuardianService::class.java).apply { action = "ACTION_STOP_ADHAN" }) } catch (_: Exception) { }
         try {
             mediaPlayer?.stop(); mediaPlayer?.release(); mediaPlayer = null
             waveView?.isPlayingWave = false

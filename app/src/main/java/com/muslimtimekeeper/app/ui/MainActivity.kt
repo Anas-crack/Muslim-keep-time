@@ -111,6 +111,108 @@ class MainActivity : AppCompatActivity() {
 
     private val muslimAiHistory = mutableListOf<Pair<Boolean, String>>() // Pair(isUser, text)
 
+    private val exportMtkLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            try {
+                val json = store.exportToMtkJson()
+                contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                Toast.makeText(this, if (store.isArabic) "✅ تم تصدير ملف النسخة الاحتياطية (.mtk) بنجاح!" else "✅ Backup (.mtk) exported!", Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {
+                Toast.makeText(this, if (store.isArabic) "⚠️ تعذر تصدير الملف" else "⚠️ Export failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val importMtkLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importMtkFromUri(uri)
+        }
+    }
+
+    private fun importMtkFromUri(uri: Uri) {
+        try {
+            val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText() ?: ""
+            if (store.importFromMtkJson(raw)) {
+                Toast.makeText(this, if (store.isArabic) "✅ تم استرجاع كل إعداداتك وجداولك بنجاح!" else "✅ All settings & schedules restored!", Toast.LENGTH_LONG).show()
+                buildShell()
+                renderTab(0)
+            } else {
+                Toast.makeText(this, if (store.isArabic) "❌ هذا الملف ليس نسخة احتياطية صالحة (.mtk)" else "❌ Invalid .mtk backup file", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, if (store.isArabic) "⚠️ تعذر قراءة ملف النسخة الاحتياطية" else "⚠️ Could not read backup file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun promptAgeAndRole() {
+        val ar = store.isArabic
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 26)
+        }
+        box.addView(TextView(this).apply {
+            text = if (ar) "👥 اختر الفئة العمرية ونوع الحساب" else "👥 Choose Age Group & Role"
+            textSize = 16.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8))
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar)
+                "يتم ضبط خصائص التطبيق تلقائيًا حسب العمر:\n• حتى 15 سنة (طفل/طالب): يشمل المراقبة والمؤقتات وحماية الويب والتبنيد.\n• 16 سنة فأكثر (والد/كبير): واجهة عبادة وتنظيم بدون قيود المراقبة."
+            else
+                "App features adapt to your age:\n• Up to 15 (Child/Student): Full timers, Safe DNS & limits.\n• 16+ (Parent/Adult): Clean worship & schedule experience."
+            textSize = 12.5f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(14))
+        })
+        val ageInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            if (store.userAge > 0) setText(store.userAge.toString())
+            hint = if (ar) "اكتب عمرك بالأرقام (مثال: 15 أو 35)" else "Enter your age (e.g. 15 or 35)"
+            setTextColor(textPrimary()); setHintTextColor(textMuted())
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+        }
+        box.addView(ageInput)
+
+        val dlg = AlertDialog.Builder(this).setView(box).setCancelable(false).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        box.addView(TextView(this).apply {
+            text = if (ar) "👦 فئة الأطفال / الطلاب (حتى 15 سنة — وضع المراقبة)" else "👦 Child / Student (Up to 15 — Monitored)"
+            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            setOnClickListener {
+                val ageVal = ageInput.text.toString().toIntOrNull()?.coerceIn(5, 15) ?: 15
+                store.userAge = ageVal
+                store.userRole = "child"
+                dlg.dismiss()
+                buildShell()
+                renderTab(0)
+            }
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar) "👨‍👩‍👦 فئة الوالد / الكبار (16 سنة فأكثر — وضع التحكم)" else "👨‍👩‍👦 Parent / Adult (16+ — Control Mode)"
+            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                val ageVal = ageInput.text.toString().toIntOrNull()?.coerceAtLeast(16) ?: 18
+                store.userAge = ageVal
+                store.userRole = "parent"
+                store.dailyTimerEnabled = false
+                store.bedtimeEnabled = false
+                store.webSafetyEnabled = false
+                dlg.dismiss()
+                buildShell()
+                renderTab(0)
+            }
+        })
+        dlg.show()
+    }
+
     private val avatarPickerLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
@@ -230,11 +332,17 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.startForegroundService(this, Intent(this, GuardianService::class.java))
         buildShell()
         renderTab(0)
+        intent?.data?.let { dataUri ->
+            if (dataUri.toString().endsWith(".mtk", ignoreCase = true) || intent.action == Intent.ACTION_VIEW) {
+                importMtkFromUri(dataUri)
+            }
+        }
         uiHandler.post(liveClockRunnable)
         if (!store.languageChosen) {
             uiHandler.postDelayed({ showLanguagePickerDialog(true) }, 300L)
         } else {
             if (store.userName.isBlank()) promptUserName()
+            else if (store.userRole.isBlank()) uiHandler.postDelayed({ promptAgeAndRole() }, 350L)
             if (store.autoLocationEnabled) detectLocationAndCityAsync(silent = true)
         }
     }
@@ -373,8 +481,12 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 store.userName = input.text.toString().trim().ifEmpty { if (ar) "أنس" else "Anas" }
                 dlg.dismiss()
-                buildShell()
-                renderTab(currentTab)
+                if (store.userRole.isBlank()) {
+                    promptAgeAndRole()
+                } else {
+                    buildShell()
+                    renderTab(currentTab)
+                }
             }
         }
         box.addView(saveBtn)
@@ -448,6 +560,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun activateFourHourPrayerBan(prayerLabel: String) {
+        if (store.isParentRole) return
         val banMs = 4L * 60L * 60L * 1000L
         store.prayerBanUntilMs = System.currentTimeMillis() + banMs
         val reason = if (store.isArabic)
@@ -1146,7 +1259,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun areAllRequiredPermissionsGranted(): Boolean =
-        hasOverlayPerm() && hasUsagePerm() && hasDndPerm() && hasBatteryIgnorePerm()
+        hasOverlayPerm() && hasUsagePerm() && hasDndPerm()
 
     private fun buildPermissionsGateView(): View {
         val ar = store.isArabic
@@ -1203,8 +1316,8 @@ class MainActivity : AppCompatActivity() {
                 try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) { }
             },
             PermRow(
-                if (ar) "4. استثناء البطارية في الخلفية" else "4. Ignore Battery Optimizations",
-                if (ar) "ضروري لمنع النظام من إغلاق الأذان والتذكيرات في الخلفية." else "Keeps Adhan & Reminders alive 24/7.",
+                if (ar) "4. استثناء البطارية في الخلفية (اختياري)" else "4. Battery Optimization (Optional)",
+                if (ar) "اختياري (لا يمنع فتح التطبيق) — يُنصح بتفعيله إن أمكن لثبات التذكير." else "Optional (not required to enter) — recommended for 24/7 alerts.",
                 hasBatteryIgnorePerm()
             ) {
                 try {
@@ -1293,6 +1406,48 @@ class MainActivity : AppCompatActivity() {
             }
         }
         col.addView(appInfoBtn)
+
+        val guideBtn = TextView(this).apply {
+            text = if (ar) "📖 دليل فك حظر «الإعداد المقيد» على كل الهواتف (تكنو / شاومي / سامسونج...)" else "📖 How to Unlock Restricted Settings (Tecno / Xiaomi / Samsung...)"
+            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            background = gradientBg("#0284C7", "#0EA5E9", 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener {
+                val guideMsg = if (ar)
+                    "📱 هواتف Tecno / Infinix / Itel (مثل Tecno Spark):\n" +
+                    "1. اضغط زر «افتح معلومات التطبيق الآن» بالأسفل.\n" +
+                    "2. اضغط الثلاث نقاط (⋮) في أعلى الزاوية.\n" +
+                    "3. اختر «السماح بالإعدادات المقيدة» وأكد ببصمتك أو رمز الهاتف.\n" +
+                    "4. ارجع للتطبيق واضغط «تفعيل» أمام إحصائيات الاستخدام.\n\n" +
+                    "📱 هواتف Xiaomi / Redmi / Poco:\n" +
+                    "1. افتح «معلومات التطبيق» وانزل لأسفل الصفحة (أو اضغط ⋮ بالأعلى).\n" +
+                    "2. فعّل خيار «السماح بالإعدادات المقيدة» ثم ارجع وفعّل الإذن.\n\n" +
+                    "📱 هواتف Samsung / Oppo / Realme / Vivo:\n" +
+                    "1. افتح «معلومات التطبيق» ← اضغط الثلاث نقاط (⋮) بالأعلى.\n" +
+                    "2. اختر «السماح بالإعدادات المقيدة» (Allow restricted settings) ثم ارجع وفعّل الإذن."
+                else
+                    "📱 Tecno / Infinix / Samsung / Oppo / Realme / Android 13+:\n" +
+                    "1. Tap 'Open App Info Now' below.\n" +
+                    "2. Tap the 3 dots (⋮) in the top corner.\n" +
+                    "3. Select 'Allow restricted settings' and confirm with PIN/fingerprint.\n" +
+                    "4. Return and enable Usage Access.\n\n" +
+                    "📱 Xiaomi / Redmi / Poco:\n" +
+                    "Open App Info → scroll to bottom → enable 'Allow restricted settings'."
+                showCurvedNeonDialog(
+                    title = if (ar) "📖 دليل فك حظر الإعدادات المقيدة" else "📖 Restricted Settings Guide",
+                    message = guideMsg,
+                    neonHex = "#38BDF8",
+                    positiveText = if (ar) "🔓 افتح معلومات التطبيق الآن" else "🔓 Open App Info Now",
+                    negativeText = if (ar) "إغلاق" else "Close"
+                ) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) { }
+                }
+            }
+        }
+        col.addView(guideBtn)
 
         val skipBtn = TextView(this).apply {
             text = if (ar) "⏭️ دخول للتطبيق الآن (تفعيل الباقي لاحقًا)" else "⏭️ Enter App Now (Enable Rest Later)"
@@ -4111,6 +4266,45 @@ class MainActivity : AppCompatActivity() {
         addStat(if (store.isArabic) "المتبقي" else "Remaining", formatDataMb(remBytes), "#10B981")
         addStat(if (store.isArabic) "الباقة" else "Limit", formatDataMb(limitBytes), btnNeutralFg())
         gaugeCard.addView(statsRow)
+        val backupCard = makeCard(if (store.isArabic) "💾 النسخ الاحتياطي (.mtk) والفئة العمرية" else "💾 Backup (.mtk) & Account Role")
+        val roleStr = if (store.isParentRole) {
+            if (store.isArabic) "👨‍👩‍👦 الوضع الحالي: والد / كبير (${if (store.userAge > 0) store.userAge else 18}+ سنة) — قيود الأطفال مخفية"
+            else "👨‍👩‍👦 Current Role: Parent / Adult (16+)"
+        } else {
+            if (store.isArabic) "👦 الوضع الحالي: طفل / طالب (${if (store.userAge > 0) store.userAge else 15} سنة) — المراقبة مفعّلة"
+            else "👦 Current Role: Child / Student (≤ 15)"
+        }
+        backupCard.addView(TextView(this).apply {
+            text = roleStr; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol())
+            setPadding(0, 0, 0, dp(8))
+        })
+        val bRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bRow.addView(TextView(this).apply {
+            text = if (store.isArabic) "💾 تصدير (.mtk)" else "💾 Export (.mtk)"
+            gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#059669", "#10B981", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            setOnClickListener {
+                val fn = "MuslimTimeKeeper_Backup_${java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.mtk"
+                exportMtkLauncher.launch(fn)
+            }
+        })
+        bRow.addView(TextView(this).apply {
+            text = if (store.isArabic) "📂 استيراد (.mtk)" else "📂 Import (.mtk)"
+            gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#0284C7", "#0EA5E9", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { importMtkLauncher.launch(arrayOf("*/*")) }
+        })
+        backupCard.addView(bRow)
+        backupCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "👥 تغيير الفئة العمرية (طفل ≤ 15 / والد 16+)" else "👥 Change Age Group / Role"
+            gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary())
+            background = gradientBg(btnNeutralBg(), btnNeutralBg(), 14); setPadding(dp(10), dp(9), dp(10), dp(9))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener { requireParentPin { promptAgeAndRole() } }
+        })
+        col.addView(backupCard)
         col.addView(gaugeCard)
 
         // 2. Enable Data Cut-off + Adjust GB Quota Card
