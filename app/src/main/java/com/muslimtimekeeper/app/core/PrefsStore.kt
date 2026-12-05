@@ -558,4 +558,26 @@ class PrefsStore(context: Context) {
             false
         }
     }
+
+    var googleEmail: String
+        get() = prefs.getString("google_email", "") ?: ""
+        set(v) = prefs.edit().putString("google_email", v).apply()
+
+    var familyCode: String
+        get() = prefs.getString("family_code", "") ?: ""
+        set(v) = prefs.edit().putString("family_code", v).apply()
+
+    val deviceChildId: String
+        get() {
+            var id = prefs.getString("device_child_id", "") ?: ""
+            if (id.isEmpty()) {
+                id = "child_" + java.util.UUID.randomUUID().toString().take(8)
+                prefs.edit().putString("device_child_id", id).apply()
+            }
+            return id
+        }
+
+    var lastRemoteCmdTs: Long
+        get() = prefs.getLong("last_remote_cmd_ts", 0L)
+        set(v) = prefs.edit().putLong("last_remote_cmd_ts", v).apply()
 }

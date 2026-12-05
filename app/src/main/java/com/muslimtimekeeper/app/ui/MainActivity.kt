@@ -111,6 +111,176 @@ class MainActivity : AppCompatActivity() {
 
     private val muslimAiHistory = mutableListOf<Pair<Boolean, String>>() // Pair(isUser, text)
 
+    private val googleAccountPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == RESULT_OK) {
+            val email = res.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME) ?: ""
+            if (email.isNotBlank()) {
+                store.googleEmail = email
+                if (store.userName.isBlank()) {
+                    store.userName = email.substringBefore("@")
+                }
+                Toast.makeText(this, if (store.isArabic) "✅ تم تسجيل الدخول بحساب جوجل: $email" else "✅ Signed in: $email", Toast.LENGTH_LONG).show()
+                buildShell()
+                renderTab(currentTab)
+            }
+        }
+    }
+
+    private fun launchGoogleAccountSignIn() {
+        try {
+            val intent = android.accounts.AccountManager.newChooseAccountIntent(
+                null, null, arrayOf("com.google"), null, null, null, null
+            )
+            googleAccountPickerLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, if (store.isArabic) "⚠️ تعذر فتح قائمة حسابات جوجل" else "⚠️ Could not open Google account picker", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openParentRemoteDashboard() {
+        val ar = store.isArabic
+        if (store.familyCode.length < 4) {
+            store.familyCode = com.muslimtimekeeper.app.core.FamilyCloudSync.generateFamilyCode()
+        }
+        val code = store.familyCode
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, "#38BDF8", 24)
+        }
+        box.addView(TextView(this).apply {
+            text = if (ar) "👨‍👩‍👦 لوحة متابعة الأبناء عن بُعد (Firebase Live)" else "👨‍👩‍👦 Remote Child Monitor (Firebase Live)"
+            textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6))
+        })
+        box.addView(TextView(this).apply {
+            text = if (ar) "كود الربط العائلي الخاص بك:  $code\n(أدخله في هاتف ابنك من تبويب الإدارة ← الربط العائلي)" else "Your Family Pairing Code: $code"
+            textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#FDE68A"))
+            gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10))
+        })
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(420))
+        }
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val loadingTv = TextView(this).apply {
+            text = if (ar) "⏳ جاري تحميل تقارير الأبناء الحية من السحابة..." else "⏳ Loading live child reports..."
+            textSize = 13f; setTextColor(textMuted()); gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(20))
+        }
+        listCol.addView(loadingTv)
+        scroll.addView(listCol)
+        box.addView(scroll)
+
+        val dlg = AlertDialog.Builder(this).setView(box).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val closeBtn = TextView(this).apply {
+            text = if (ar) "إغلاق" else "Close"; gravity = Gravity.CENTER; textSize = 13.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#475569", "#334155", 16); setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            setOnClickListener { dlg.dismiss() }
+        }
+        box.addView(closeBtn)
+        dlg.show()
+
+        Thread {
+            val children = com.muslimtimekeeper.app.core.FamilyCloudSync.fetchLinkedChildren(code)
+            uiHandler.post {
+                listCol.removeAllViews()
+                if (children.isEmpty()) {
+                    listCol.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "لا يوجد أبناء مربوطون بهذا الكود ($code) بعد.\nافتح التطبيق على هاتف ابنك (فئة ≤ 15 سنة) وأدخل الكود $code واضغط «مزامنة الآن»." else "No linked children yet for code $code."
+                        textSize = 13f; setTextColor(textPrimary()); gravity = Gravity.CENTER; setPadding(dp(8), dp(24), dp(8), dp(24))
+                    })
+                    return@post
+                }
+                for (ch in children) {
+                    val cCard = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = NeonGlassStyle.curvedNeonCard(this@MainActivity, store.isDarkMode, if (ch.isBanned) "#EF4444" else "#10B981", 18)
+                        setPadding(dp(12), dp(12), dp(12), dp(14))
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
+                    }
+                    val agoMin = maxOf(0L, (System.currentTimeMillis() - ch.lastSeenMs) / 60_000L)
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = "👦 ${ch.name} (${ch.age} سنة)  •  آخر تحديث منذ $agoMin د"
+                        textSize = 14.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#34D399"))
+                    })
+                    val tH = ch.todayTotalMinutes / 60; val tM = ch.todayTotalMinutes % 60
+                    val wH = ch.weeklyTotalMinutes / 60; val wM = ch.weeklyTotalMinutes % 60
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "⏱️ استخدام اليوم: ${tH}س ${tM}د  |  الأسبوع: ${wH}س ${wM}د" else "⏱️ Today: ${tH}h ${tM}m | Week: ${wH}h ${wM}m"
+                        textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(textPrimary()); setPadding(0, dp(4), 0, dp(4))
+                    })
+                    if (ch.isBanned) {
+                        cCard.addView(TextView(this@MainActivity).apply {
+                            text = if (ar) "⛔ الهاتف متبند حاليًا (متبقي ${ch.banRemainingMinutes} دقيقة)" else "⛔ Phone currently banned (${ch.banRemainingMinutes}m left)"
+                            textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#F87171"))
+                        })
+                    }
+                    // Prayer statuses summary
+                    val pSummary = listOf("Fajr" to "الفجر", "Dhuhr" to "الظهر", "Asr" to "العصر", "Maghrib" to "المغرب", "Isha" to "العشاء")
+                        .joinToString("  ") { (k, nm) ->
+                            val ic = when (ch.prayers[k]) { "done" -> "✅"; "excused" -> "🟡"; "missed" -> "❌"; else -> "⏳" }
+                            "$nm $ic"
+                        }
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = pSummary; textSize = 11.5f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, dp(4), 0, dp(8))
+                    })
+
+                    // Remote Control Buttons (Unban + Add 30m)
+                    val ctrlRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) } }
+                    ctrlRow.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "🔓 فك التبنيد عن بُعد" else "🔓 Remote Unban"
+                        gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                        background = gradientBg("#059669", "#10B981", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                        setOnClickListener {
+                            Thread {
+                                val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "UNBAN")
+                                uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال أمر فك التبنيد لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                            }.start()
+                        }
+                    })
+                    ctrlRow.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "⏱️ +30 دقيقة" else "⏱️ +30 Min"
+                        gravity = Gravity.CENTER; textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                        background = gradientBg("#0284C7", "#0EA5E9", 12); setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setOnClickListener {
+                            Thread {
+                                val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.sendRemoteCommand(code, ch.childId, "ADD_30_MIN")
+                                uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تم إرسال +30 دقيقة لهاتف ${ch.name}!" else "⚠️ تعذر الإرسال", Toast.LENGTH_LONG).show() }
+                            }.start()
+                        }
+                    })
+                    cCard.addView(ctrlRow)
+
+                    // Detailed Per-App Usage Breakdown (Today & Week) with visual usage bars!
+                    cCard.addView(TextView(this@MainActivity).apply {
+                        text = if (ar) "📱 التطبيقات التي فتحها اليوم والأسبوع:" else "📱 Apps Used Today & This Week:"
+                        textSize = 12f; setTypeface(null, Typeface.BOLD); setTextColor(accentCol()); setPadding(0, dp(2), 0, dp(4))
+                    })
+                    val maxMin = maxOf(1, ch.apps.maxOfOrNull { it.todayMinutes } ?: 1)
+                    for (ap in ch.apps.take(10)) {
+                        val aRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(3), 0, dp(3)) }
+                        aRow.addView(TextView(this@MainActivity).apply {
+                            text = "• ${ap.appName} — اليوم: ${ap.todayMinutes} د  |  الأسبوع: ${ap.weeklyMinutes} د"
+                            textSize = 11.5f; setTextColor(textPrimary())
+                        })
+                        aRow.addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                            max = maxMin; progress = ap.todayMinutes
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(6))
+                        })
+                        cCard.addView(aRow)
+                    }
+                    listCol.addView(cCard)
+                }
+            }
+        }.start()
+    }
+
     private val exportMtkLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             try {
@@ -4305,6 +4475,81 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { requireParentPin { promptAgeAndRole() } }
         })
         col.addView(backupCard)
+
+        // Family Cloud Sync & Google Sign-In Card (Firebase RTDB)
+        val famCard = makeCard(if (store.isArabic) "☁️ حساب جوجل والربط العائلي (الوالد والطفل)" else "☁️ Google Sign-In & Family Cloud")
+        val emailStatus = if (store.googleEmail.isNotBlank()) "📧 ${store.googleEmail}" else (if (store.isArabic) "لم يتم ربط حساب جوجل بعد" else "Not signed in with Google yet")
+        famCard.addView(TextView(this).apply {
+            text = emailStatus; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor("#38BDF8"))
+            setPadding(0, 0, 0, dp(8))
+        })
+        famCard.addView(TextView(this).apply {
+            text = if (store.isArabic) "🔵 تسجيل الدخول / اختيار حساب جوجل" else "🔵 Sign in with Google Account"
+            gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            background = gradientBg("#2563EB", "#3B82F6", 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            setOnClickListener { launchGoogleAccountSignIn() }
+        })
+        if (store.isParentRole) {
+            famCard.addView(TextView(this).apply {
+                text = if (store.isArabic) "👨‍👩‍👦 فتح لوحة متابعة الأبناء عن بُعد (التطبيقات وفك التبنيد)" else "👨‍👩‍👦 Open Remote Child Monitor Dashboard"
+                gravity = Gravity.CENTER; textSize = 13f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#059669", "#10B981", 14); setPadding(dp(12), dp(11), dp(12), dp(11))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                setOnClickListener { openParentRemoteDashboard() }
+            })
+        } else {
+            val codeInfo = if (store.familyCode.length >= 4) "🔗 مرتبط بكود الوالد: ${store.familyCode}" else "🔗 غير مربوط بهاتف الوالد بعد"
+            famCard.addView(TextView(this).apply {
+                text = codeInfo; textSize = 12f; setTextColor(Color.parseColor("#FDE68A")); setPadding(0, 0, 0, dp(6))
+            })
+            val cRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            cRow.addView(TextView(this).apply {
+                text = if (store.isArabic) "🔗 ربط بكود الوالد" else "🔗 Link Parent Code"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#D97706", "#F59E0B", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    val inp = EditText(this@MainActivity).apply {
+                        inputType = InputType.TYPE_CLASS_NUMBER
+                        hint = if (store.isArabic) "أدخل كود الوالد (6 أرقام)" else "Enter 6-digit Parent Code"
+                        setText(store.familyCode)
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (store.isArabic) "🔗 الربط بحساب الوالد" else "🔗 Link to Parent")
+                        .setView(inp)
+                        .setPositiveButton(if (store.isArabic) "ربط ومزامنة" else "Link & Sync") { _, _ ->
+                            val c = inp.text.toString().trim()
+                            if (c.length >= 4) {
+                                store.familyCode = c
+                                Thread {
+                                    val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                                    uiHandler.post {
+                                        Toast.makeText(this@MainActivity, if (ok) "✅ تم الربط والمزامنة مع هاتف الوالد بنجاح!" else "⚠️ تحقق من الإنترنت", Toast.LENGTH_LONG).show()
+                                        renderTab(5)
+                                    }
+                                }.start()
+                            }
+                        }
+                        .setNegativeButton(if (store.isArabic) "إلغاء" else "Cancel", null)
+                        .show()
+                }
+            })
+            cRow.addView(TextView(this).apply {
+                text = if (store.isArabic) "☁️ مزامنة الآن" else "☁️ Sync Now"
+                gravity = Gravity.CENTER; textSize = 12.5f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+                background = gradientBg("#059669", "#10B981", 14); setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    Thread {
+                        val ok = com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@MainActivity, store)
+                        uiHandler.post { Toast.makeText(this@MainActivity, if (ok) "✅ تمت المزامنة مع السحابة!" else "⚠️ أدخل كود الوالد أولًا أو تحقق من الإنترنت", Toast.LENGTH_SHORT).show() }
+                    }.start()
+                }
+            })
+            famCard.addView(cRow)
+        }
+        col.addView(famCard)
         col.addView(gaugeCard)
 
         // 2. Enable Data Cut-off + Adjust GB Quota Card

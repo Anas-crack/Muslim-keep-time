@@ -739,6 +739,13 @@ class GuardianService : Service() {
                     "⛔ 4-Hour Phone Ban active due to missed prayer.\nRemaining: ${hrs}h ${mins}m."
                 enforceLockOverlay("PRAYER_BAN", reason, banRem)
             }
+            if (tickCounter % 12 == 0 && store.familyCode.length >= 4) {
+                Thread {
+                    if (com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store) == "UNBAN") {
+                        handler.post { overlay.hide() }
+                    }
+                }.start()
+            }
             tickCounter++
             return
         }
@@ -816,7 +823,24 @@ class GuardianService : Service() {
             }
         }
 
-        // 6. Per-App Limits & Reopen Escalation (every 2 seconds)
+        // 5B. Firebase Realtime Family Sync (Child uploads app usage every 60s, polls Parent commands every 15s)
+        if (!store.isParentRole && store.familyCode.length >= 4) {
+            if (tickCounter % 15 == 0) {
+                Thread {
+                    val cmd = com.muslimtimekeeper.app.core.FamilyCloudSync.pollAndExecuteRemoteCommand(store)
+                    if (cmd == "UNBAN" || cmd == "ADD_30_MIN") {
+                        handler.post { overlay.hide() }
+                    }
+                }.start()
+            }
+            if (tickCounter % 60 == 2) {
+                Thread {
+                    com.muslimtimekeeper.app.core.FamilyCloudSync.uploadChildTelemetry(this@GuardianService, store)
+                }.start()
+            }
+        }
+
+                // 6. Per-App Limits & Reopen Escalation (every 2 seconds)
         tickCounter++
         if (tickCounter % 2 != 0) return
         if (fg == null || fg == packageName) return
